@@ -1,0 +1,58 @@
+# AGENTS.md — `crates/web-leptos`
+
+## Papel
+Web admin em **Leptos SSR** (`:3000`) — consome a API Axum via HTTP (DEC-015/PEND-007),
+nunca chama o domínio in-process.
+
+## Estado atual
+Bootstrap + **shell admin** (sidebar colapsável, topbar, rodapé) com Tailwind v4:
+- Rotas: `/` (Dashboard), `/examples`, e placeholders `/projects`, `/teams`,
+  `/technologies`, `/showcase` (BCs entram em EP-001..EP-003).
+- Config: `API_BASE_URL` (default `http://localhost:4000`) em `shared/config.rs`.
+
+## Stack e versões
+Rust 2021 · Leptos 0.7 (SSR) · leptos_axum 0.7 (axum 0.7) · leptos_router/leptos_meta 0.7 ·
+Tailwind CSS v4 (`@tailwindcss/cli`).
+
+## Layout
+```
+src/
+├── main.rs          # shell SSR (leptos_axum)
+├── app.rs           # Router + AdminShell + rotas
+├── components/      # app_footer, sidebar_menu
+├── layouts/         # admin_shell
+├── pages/           # dashboard, examples, placeholder
+├── features/        # um subdir por BC (EP-001+): domain/application/infrastructure/presentation
+└── shared/          # config (API_BASE_URL), shell_navigation
+style/main.css       # Tailwind v4 (input)
+```
+
+**cargo-leptos**: a configuração fica em `Cargo.toml` da raiz, seção
+`[[workspace.metadata.leptos]]` (cargo-leptos 0.3+). Dependências de servidor
+(axum/tokio/reqwest/leptos_axum) são `cfg(not(target_arch = "wasm32"))`; `uuid`
+usa a feature `js` no wasm — necessário para o bundle hydrate.
+
+## Comandos
+```bash
+npm install
+npm run build:css        # style/main.css → style/output.css
+npm run watch:css        # dev
+cargo leptos watch       # SSR :3000 (ssr + hydrate/wasm)
+cargo leptos build       # valida os dois alvos (SSR + wasm)
+cargo build -p web-leptos
+```
+
+## Definição de pronto
+- `cargo leptos build` verde (SSR + hydrate/wasm) e `cargo build -p web-leptos`.
+- Shell renderiza em SSR via `cargo leptos watch`.
+- Sem regra de negócio em componentes; use cases em `features/<bc>/application`.
+
+## Convenções
+- Repositórios HTTP em `features/<bc>/infrastructure` com `reqwest`, apontando `API_BASE_URL`.
+- Preservar `{ "errors": [...] }` do backend (RN-008) na UI.
+- CSS **não** bloqueia `cargo build`; gerar com `npm run build:css`.
+
+## Skills aplicáveis
+`config-project-leptos`, `config-shared-web-leptos`, `frontend-entity-leptos`,
+`frontend-usecase-leptos`, `frontend-repository-leptos`, `frontend-page-leptos`,
+`frontend-form-leptos`.

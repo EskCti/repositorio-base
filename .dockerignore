@@ -1,0 +1,24 @@
+# Build artifacts
+target
+crates/web-leptos/target
+target/site
+
+# VCS / ambiente
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules
+
+# Docs / skills / CI (não usados no build das imagens)
+docs
+.opencode
+.github
+*.md
+
+# Outros
+*.log
+docker-compose*.yml

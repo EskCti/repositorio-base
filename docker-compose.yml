@@ -1,0 +1,50 @@
+# ============================================================
+# Portfolio Hub — ambiente de desenvolvimento (RNF-014)
+#   docker compose up -d postgres redis
+#   docker compose --profile dev up -d mock-protheus
+# Nenhum segredo real: apenas defaults locais (RNF-006).
+# ============================================================
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: portfolio_base
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d portfolio_base"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Simula o ERP Protheus (RF-014). Isolado e sem credenciais reais (DEC-009).
+  # Sobe apenas com `--profile dev`.
+  mock-protheus:
+    build:
+      context: .
+      dockerfile: crates/mock-protheus/Dockerfile
+    profiles: ["dev"]
+    environment:
+      MOCK_BIND_ADDR: 0.0.0.0:4001
+    ports:
+      - "4001:4001"
+
+volumes:
+  postgres_data:
+  redis_data:
