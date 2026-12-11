@@ -1,0 +1,128 @@
+# AGENTS.md — Portfolio Hub (`portfolio-base`)
+
+## 1. Visão do repositório
+
+Monorepo **Rust full-stack** (Cargo workspace único) implementando o **Portfolio Hub**
+(catálogo de projetos/equipes/tecnologias + vitrine das 20 ideias, com ponte para Protheus).
+
+Topologia: **monólito modular** — um módulo por Bounded Context dentro de `crates/api`,
+comunicação in-process via portas, referências por ID e Postgres com ownership de schema
+por módulo (DEC-001). Banco único. Mobile Dioxus fica **fora do MVP** (R1).
+
+Fonte de verdade de planejamento/modelagem: `docs/planning/portfolio-base/` e
+`docs/modeling/portfolio-base/`. O backlog canônico é `docs/planning/portfolio-base/backlog.md`
+(EP-000..EP-004).
+
+## 2. Estado do projeto
+
+- **EP-000 (bootstrap) implementado**: workspace, `shared-kernel`, `api` (`/health`), `web-leptos`
+  (shell admin SSR), `mock-protheus`, docker dev/prod, CI/CD, migrations embutidas.
+- **Nenhum BC implementado ainda** (Catalog/Showcase/Identity entram em EP-001..EP-003).
+- Estrutura-alvo de módulos: `crates/api/src/modules/<bc>/{domain,application,infrastructure,interfaces}`.
+
+## 3. Mapa de módulos
+
+| Caminho | Stack | Papel | Build/test | Porta |
+|---|---|---|---|---|
+| `crates/shared-kernel` | Rust (lib pura) | `DomainResult<T>`, `DomainErrors`, `Entity`, `ValueObject`, `UseCase` | `cargo test -p shared-kernel` | — |
+| `crates/api` | Rust + Axum + sqlx | API REST, `AppState { db: PgPool }`, router raiz, `/health` | `cargo run -p api` / `cargo test -p api` | 4000 |
+| `crates/web-leptos` | Rust + Leptos SSR + Tailwind v4 | Web admin (shell, rotas) consumindo a API via HTTP | `cargo leptos watch` | 3000 |
+| `crates/mock-protheus` | Rust + Axum | Mock do ERP Protheus (`/mock/protheus/*`) | `cargo run -p mock-protheus` | 4001 |
+| `migrations/` | SQL (sqlx) | Migrations por módulo; embutidas no boot | `sqlx::migrate!` | — |
+
+## 4. Onde cada informação mora
+
+- **Backlog/tasks**: `docs/planning/portfolio-base/backlog.md` (dono das tasks, agents e prompts).
+- **Modelo DDD**: `docs/modeling/portfolio-base/*` (estratégico, tático, notas operacionais/DEC-*).
+- **Requisitos/NFR**: `docs/discovery/portfolio-base/{requirements,nfr}.md`.
+- **Perfil de entrega/stack**: `docs/planning/portfolio-base/delivery-profile.md`.
+- **Como** rodar/validar cada módulo: os `AGENTS.md` de cada crate (este arquivo + subpastas).
+- **Convenções globais**: `.opencode/skills/skills-standards.md` (não duplicar aqui).
+
+## 5. Assunto → Onde ler
+
+| Assunto | Documento |
+|---|---|
+| Regras RN-001..RN-009 / RF-001..RF-014 | `docs/discovery/portfolio-base/requirements.md` |
+| Decisões arquiteturais (DEC-001..016) e pendências | `docs/modeling/portfolio-base/ddd-operational-notes.md` §5/§6 |
+| Tasks EP-000 (bootstrap) | `docs/planning/portfolio-base/backlog.md` §EP-000 |
+| Contrato da API (futuro `/docs`) | EP-004 (utoipa) |
+| Decisão PEND-006 (migrations) | §8 deste arquivo + `crates/api/AGENTS.md` |
+
+## 6. Convenções globais
+
+- Código/identificadores em **inglês**; UX/docs em português.
+- Erros de domínio: `shared_kernel::DomainResult<T> = std::result::Result<T, DomainErrors>`,
+  **acumulando a lista completa** (RN-008). Nunca redefinir `Result`.
+- Camadas por BC: `domain → application → infrastructure → interfaces::http`; domínio sem
+  Axum/sqlx. Deve haver testes; meta **≥95%** em domain+application.
+- Tailwind CSS v4 no web; componentes em `presentation`/`pages` sem regra de negócio.
+
+## 7. Fluxo de trabalho
+
+`docs/planning` (backlog) → implementação inside-out por BC (`core-*-rs` → `backend-data-rs`
+→ `backend-controller-rs` → `frontend-*-leptos`) → testes/coverage → CI verde.
+EP-000 é o gate inicial (`cargo test -p shared-kernel` + `GET /health`=200 + CI).
+
+## 8. Decisões de infraestrutura do bootstrap (EP-000)
+
+- **PEND-006 — migrations embutidas**: usamos `sqlx::migrate!("../../migrations")` no boot
+  (`crates/api/src/main.rs`), **sem** `sqlx-cli` e **sem** macros `query!` compile-time.
+  Queries de negócio usarão `sqlx::query` em runtime. O path é relativo a `CARGO_MANIFEST_DIR`
+  (`crates/api`), apontando para `migrations/` da raiz.
+- **PEND-005 — métricas**: adiada para EP-004 (observability).
+- **cargo-leptos 0.3+**: config do web em `[[workspace.metadata.leptos]]` na raiz; deps
+  server-only do `web-leptos` ficam em `cfg(not(target_arch = "wasm32"))` e `uuid` usa
+  feature `js` no wasm (senão o bundle hydrate não compila).
+- **Mock Protheus**: crate isolado, sobe com `docker compose --profile dev up -d mock-protheus`.
+
+## 9. Skills disponíveis (deste repositório)
+
+`config-*` (bootstrap/infra), `core-*-rs` (domínio/aplicação), `backend-data-rs`,
+`backend-controller-rs`, `api-docs-rs`, `frontend-*-leptos`, `test-unit-rs`, `test-e2e-rs`,
+`config-docker-rs`, `config-cicd-rs`, `config-agents-md`, `openspec-*`, `git-organized-commits`.
+
+## 10. Análise especialista
+
+O projeto usa o fluxo `req-*`/`analyse/*` na fase de descoberta/modelagem
+(`requirements-elicitation`, `nfr-specialist`, `req-ddd-modeling`, etc.). Use essas skills para
+levantar/validar requisitos antes de alterar o backlog; não as use para escrever código.
+
+## 11. Rastreamento de tarefas
+
+Tracker externo **não configurado** neste bootstrap. A fonte canônica das tasks é o
+`backlog.md` + OpenSpec `.md`. Para sincronizar Jira/GitHub futuramente, usar
+`openspec-sync-issues` (Jira via MCP; GitHub via `gh`).
+
+## 12. Definição de pronto (DoD)
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo llvm-cov -p shared-kernel --summary-only --fail-under-lines 95   # domain do bootstrap
+bash scripts/check-memory-rs.sh                                        # fechamento de épico
+GET /health = 200
+```
+
+## 13. Comandos transversais
+
+```bash
+# Infra dev
+docker compose up -d postgres redis
+docker compose --profile dev up -d mock-protheus
+
+# Backend
+cp .env.example .env
+cargo run -p api          # :4000  (/health)
+cargo run -p mock-protheus # :4001 (/mock/protheus/*)
+
+# Web (Leptos SSR)
+npm install
+npm run build:css         # Tailwind v4 → crates/web-leptos/style/output.css
+cargo leptos build        # valida SSR + hydrate/wasm
+cargo leptos watch        # :3000
+
+# Qualidade
+cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+```

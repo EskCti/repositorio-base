@@ -1,0 +1,21 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+
+# Ambiente
+.env
+.env.*
+!.env.example
+
+# Node / Tailwind (web-leptos)
+node_modules/
+crates/web-leptos/style/output.css
+crates/web-leptos/target/
+
+# Editores
+.idea/
+.vscode/
+
+# Leptos / cargo-leptos
+target/site/
+site/

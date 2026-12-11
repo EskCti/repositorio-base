@@ -1,0 +1,14 @@
+{
+  "name": "portfolio-base",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Portfolio Hub — workspace Rust full-stack (Axum + Leptos SSR)",
+  "scripts": {
+    "build:css": "tailwindcss -i crates/web-leptos/style/main.css -o crates/web-leptos/style/output.css --minify",
+    "watch:css": "tailwindcss -i crates/web-leptos/style/main.css -o crates/web-leptos/style/output.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.0.0",
+    "tailwindcss": "^4.0.0"
+  }
+}

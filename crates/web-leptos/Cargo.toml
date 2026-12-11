@@ -1,0 +1,40 @@
+[package]
+name = "web-leptos"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "web-leptos"
+path = "src/main.rs"
+
+[dependencies]
+# Dependências multiplataforma (SSR + hydrate/wasm).
+leptos = { version = "0.7" }
+leptos_meta = { version = "0.7" }
+leptos_router = { version = "0.7" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shared-kernel = { workspace = true }
+async-trait = { workspace = true }
+cfg-if = "1"
+
+# Dependências exclusivas do servidor (SSR). Ficam fora do alvo wasm para que
+# o bundle hydrate compile (ex.: `tokio/full`/mio não suportam wasm32).
+# `leptos_axum` 0.7 é compatível com `axum` 0.7; o crate `api` usa 0.8.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+leptos_axum = { version = "0.7" }
+axum = "0.7"
+tokio = { workspace = true }
+tower = "0.5"
+tower-http = { workspace = true }
+reqwest = { version = "0.12", features = ["json"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[features]
+default = ["ssr"]
+ssr = ["leptos/ssr", "leptos_meta/ssr", "leptos_router/ssr"]
+hydrate = ["leptos/hydrate"]
