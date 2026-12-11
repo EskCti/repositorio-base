@@ -40,6 +40,9 @@ services:
       BIND_ADDR: 0.0.0.0:4000
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-portfolio_base}
       REDIS_URL: redis://redis:6379
+      # Segredo JWT obrigatório no ambiente de produção (RNF-006).
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
     depends_on:
       postgres:
         condition: service_healthy

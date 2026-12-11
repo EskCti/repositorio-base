@@ -25,7 +25,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     MIGRATOR.run(&db).await?;
     tracing::info!("migrations applied");
 
-    let state = AppState { db };
+    let state = AppState {
+        db,
+        auth: settings.auth_config(),
+    };
     let app = router(state);
 
     let addr: SocketAddr = settings.bind_addr.parse()?;
