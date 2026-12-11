@@ -7,7 +7,10 @@ nunca chama o domínio in-process.
 ## Estado atual
 Bootstrap + **shell admin** (sidebar colapsável, topbar, rodapé) com Tailwind v4:
 - Rotas: `/` (Dashboard), `/examples`, e placeholders `/projects`, `/teams`,
-  `/technologies`, `/showcase` (BCs entram em EP-001..EP-003).
+  `/technologies`, `/showcase` (Catalog/Showcase entram em EP-002/EP-003).
+- **EP-001 Identity (US-014)**: `/login`, `/logout`, `/users`, `/users/new`,
+  `/users/:id/role`, `/profile`, `/profile/password` em `features/identity`
+  (session em `localStorage`, guards de rota/RBAC no cliente, erros `{errors:[...]}`).
 - Config: `API_BASE_URL` (default `http://localhost:4000`) em `shared/config.rs`.
 
 ## Stack e versões
@@ -22,7 +25,8 @@ src/
 ├── components/      # app_footer, sidebar_menu
 ├── layouts/         # admin_shell
 ├── pages/           # dashboard, examples, placeholder
-├── features/        # um subdir por BC (EP-001+): domain/application/infrastructure/presentation
+├── features/
+│   └── identity/    # EP-001: domain/application/infrastructure/presentation
 └── shared/          # config (API_BASE_URL), shell_navigation
 style/main.css       # Tailwind v4 (input)
 ```
