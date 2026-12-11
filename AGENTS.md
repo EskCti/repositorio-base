@@ -17,7 +17,11 @@ Fonte de verdade de planejamento/modelagem: `docs/planning/portfolio-base/` e
 
 - **EP-000 (bootstrap) implementado**: workspace, `shared-kernel`, `api` (`/health`), `web-leptos`
   (shell admin SSR), `mock-protheus`, docker dev/prod, CI/CD, migrations embutidas.
-- **Nenhum BC implementado ainda** (Catalog/Showcase/Identity entram em EP-001..EP-003).
+- **EP-001 Identity implementado (backend + web)**: `crates/api/src/modules/identity` (VOs, aggregate
+  `User`, `RbacPolicy`, Argon2/JWT HS256 atrás de portas, endpoints `/api/auth/*`, `/api/me*`,
+  `/api/users*`, migration `0002_identity_users.sql`) e web admin em
+  `crates/web-leptos/src/features/identity` (login/logout, guards, usuários, perfil e senha).
+- **Catalog/Showcase pendentes** (EP-002..EP-003).
 - Estrutura-alvo de módulos: `crates/api/src/modules/<bc>/{domain,application,infrastructure,interfaces}`.
 
 ## 3. Mapa de módulos
@@ -75,6 +79,9 @@ EP-000 é o gate inicial (`cargo test -p shared-kernel` + `GET /health`=200 + CI
   server-only do `web-leptos` ficam em `cfg(not(target_arch = "wasm32"))` e `uuid` usa
   feature `js` no wasm (senão o bundle hydrate não compila).
 - **Mock Protheus**: crate isolado, sobe com `docker compose --profile dev up -d mock-protheus`.
+- **Identity/JWT**: `Settings::from_env` exige `JWT_SECRET` (sem default silencioso) e lê
+  `JWT_TTL_MINUTES` (default 60). Claims `sub/role/exp` (DEC-010). Argon2/JWT vivem na infra,
+  atrás das portas `PasswordHasher`/`TokenIssuer`; RBAC (`RbacPolicy`) é aplicado no handler/use case.
 
 ## 9. Skills disponíveis (deste repositório)
 

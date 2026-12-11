@@ -5,22 +5,31 @@ API REST em Axum (`:4000`) — ponto de entrada HTTP do monólito modular. Conce
 módulos por Bounded Context e o state compartilhado (`AppState { db: PgPool }`).
 
 ## Estado atual
-Bootstrap pronto: `AppState`, router raiz, `GET /health` (200 `{"status":"ok"}` sem tocar o
-banco) e boot conectando Postgres + rodando migrations embutidas. `modules/` ainda só tem
-`health`; `catalog`/`showcase`/`identity` entram em EP-001..EP-003.
+Bootstrap pronto: `AppState { db: PgPool, auth: AuthConfig }`, router raiz, `GET /health` (200
+`{"status":"ok"}` sem tocar o banco) e boot conectando Postgres + rodando migrations embutidas.
+**EP-001 Identity (backend)** implementado em `modules/identity` (domain/application/infrastructure/
+interfaces): VOs + `User`, `RbacPolicy`, portas `UserRepository`/`PasswordHasher`/`TokenIssuer`,
+adapters Argon2/JWT HS256, endpoints `/api/auth/*`, `/api/me*`, `/api/users*` e migration
+`0002_identity_users.sql`. Catalog/Showcase entram em EP-002/EP-003; a web admin (US-014) está
+em `crates/web-leptos/src/features/identity`.
 
 ## Stack e versões
-Rust 2021 · Axum 0.8 · Tokio · sqlx 0.8 (Postgres, runtime-tokio, migrate) · tracing.
+Rust 2021 · Axum 0.8 · Tokio · sqlx 0.8 (Postgres, runtime-tokio, migrate) · tracing ·
+argon2 0.5 · jsonwebtoken 9 (HS256) · chrono · utoipa 5.
 
 ## Layout e alvo por BC
 ```
 src/
 ├── main.rs            # boot: env, tracing, PgPool, migrate!, serve
-├── lib.rs             # AppState + router() + teste do /health
-├── config.rs          # Settings::from_env (BIND_ADDR, DATABASE_URL)
+├── lib.rs             # AppState { db, auth } + router() + teste do /health
+├── config.rs          # Settings::from_env (DATABASE_URL, JWT_SECRET, JWT_TTL_MINUTES) + AuthConfig
 └── modules/
-    └── health/        # GET /health
-    # <bc>/{domain,application,infrastructure,interfaces} (EP-001+)
+    ├── health/        # GET /health
+    └── identity/      # EP-001 (BC-03)
+        ├── domain/        # value_objects, User, ports (repo/hasher/token), rbac, events
+        ├── application/   # DTOs, use cases, queries, fakes de teste
+        ├── infrastructure/# UserSqlxRepository, Argon2Hasher, JwtTokenIssuer
+        └── interfaces/http# routes, handlers, AuthUser (extractor), ApiError
 ```
 
 ## Comandos
@@ -29,6 +38,8 @@ cp ../.env.example .env
 docker compose up -d postgres redis
 cargo run -p api               # :4000
 cargo test -p api
+# E2E real (exige Postgres): exporte DATABASE_URL antes
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/portfolio_base cargo test -p api --test identity_e2e
 curl -fsS http://localhost:4000/health
 ```
 
@@ -42,6 +53,9 @@ curl -fsS http://localhost:4000/health
   `CARGO_MANIFEST_DIR` = `crates/api`). Sem `cargo sqlx prepare`/`query!`; use `sqlx::query`
   em runtime.
 - Erros de domínio → HTTP `{ "errors": [...] }` (RN-008).
+- JWT: `JWT_SECRET` obrigatório (sem default) e `JWT_TTL_MINUTES` (default 60); Bearer com claims
+  `sub/role/exp` (DEC-010). Hash/JWT ficam em `infrastructure`, atrás de `PasswordHasher`/`TokenIssuer`.
+- RBAC (`RbacPolicy`) é aplicado no handler e no use case — nunca no cliente (DEC-008/RN-006).
 - `AppState` é o container de dependências transversais; **não** injetar `Arc<dyn Repo>` por módulo.
 - Domínio sem Axum/sqlx; adapters vivem em `infrastructure/`.
 

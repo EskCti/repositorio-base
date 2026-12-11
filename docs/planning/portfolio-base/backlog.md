@@ -145,6 +145,11 @@
 **Release**: 1
 **Módulo**: `crates/api/src/modules/identity`
 **OpenSpec**: `ep-001-identity`
+**Status (2026-12-11)**: ✅ **Implementado (backend + web)** — `crates/api/src/modules/identity` e
+`crates/web-leptos/src/features/identity`. Gate local: fmt/clippy/test verdes (75 unit backend + 24 unit web + E2E real com Postgres),
+cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm) verde e smoke
+`/login`=200 / register=201 / login=200. Desvios do MVP: logout stateless (sem denylist) e token em
+`localStorage`; gate de cobertura exclui `identity/(infrastructure|interfaces)` (cobertos por E2E).
 **Nota**: Não há `config-auth-rs` → construir com `core-*-rs` + `backend-controller-rs` (DEC-003).
 
 ### US-010: Registro de usuário com hash
