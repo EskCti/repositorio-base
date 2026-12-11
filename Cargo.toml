@@ -27,6 +27,11 @@ thiserror = "2"
 anyhow = "1"
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
+argon2 = "0.5"
+jsonwebtoken = "9"
+chrono = { version = "0.4", features = ["serde"] }
+rand = "0.8"
+utoipa = "5"
 shared-kernel = { path = "crates/shared-kernel" }
 
 # cargo-leptos 0.3+: configuração do projeto SSR/hydrate.

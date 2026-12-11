@@ -4,14 +4,17 @@ pub mod modules;
 use axum::Router;
 use sqlx::PgPool;
 
+use crate::config::AuthConfig;
+
 /// Container de dependências compartilhado da aplicação.
 ///
-/// O `AppState` carrega apenas dependências transversais (ex.: `PgPool`).
-/// Cada BC cria seus repositórios sob demanda — não injetamos
-/// `Arc<dyn Repo>` por módulo (ver PLANO-MESTRE §4).
+/// O `AppState` carrega apenas dependências transversais (`PgPool` + config de
+/// autenticação). Cada BC cria seus adapters sob demanda a partir do pool — não
+/// injetamos `Arc<dyn Repo>` por módulo (ver PLANO-MESTRE §4).
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
+    pub auth: AuthConfig,
 }
 
 /// Monta o roteador raiz da API.
@@ -21,6 +24,7 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(modules::health::routes())
+        .merge(modules::identity::interfaces::http::identity_routes())
         .with_state(state)
 }
 
@@ -34,15 +38,24 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
-    #[tokio::test]
-    async fn health_returns_ok_without_touching_db() {
+    fn test_state() -> AppState {
         // `connect_lazy` não abre conexão: o handler de /health não usa o banco.
         let db = sqlx::PgPool::connect_lazy(
             "postgres://postgres:postgres@localhost:5432/portfolio_base",
         )
         .expect("lazy pool");
+        AppState {
+            db,
+            auth: AuthConfig {
+                jwt_secret: "test-secret".into(),
+                jwt_ttl_minutes: 60,
+            },
+        }
+    }
 
-        let response = router(AppState { db })
+    #[tokio::test]
+    async fn health_returns_ok_without_touching_db() {
+        let response = router(test_state())
             .oneshot(
                 Request::builder()
                     .uri("/health")
