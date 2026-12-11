@@ -1,0 +1,735 @@
+# Backlog — Portfolio Hub (MVP)
+
+**Baseado em**: `docs/discovery/portfolio-base/requirements.md` (RF-001..RF-014, RN-001..RN-009) + `docs/modeling/portfolio-base/*`
+**Análise DDD**: `ddd-strategic-model.md` + `ddd-tactical-model.md` + `ddd-operational-notes.md`
+**Data**: 2026-12-11
+**Total**: **5 épicos** (3 Bounded Contexts + 2 técnicos) · **24 stories** · **152 tasks**
+**Perfil de entrega**: `docs/planning/portfolio-base/delivery-profile.md`
+**Stack**: **Rust (Axum + sqlx + Postgres) · Leptos SSR (web admin) · Dioxus (mobile — release futura)** — **fixa**
+**Modo**: `layer-tasks` (inside-out, cada task com **Agent** `display_name` + **Prompt**)
+**Releases**: R0 = Bootstrap · R1 = MVP · R2 = R1 (Mobile + módulos de vitrine)
+
+> Ver `stories.md` (GWT) · `prioritization.md` (MoSCoW/ROI) · `traceability.md` (cobertura) · `dor.md` (DoR T11).
+> Todas as 24 stories estão **PRONTAS** (DoR). Nenhuma linha "template full-stack": cada task é específica.
+
+---
+
+## Roadmap
+
+### Release 0 — Bootstrap (EP-000, 21 pts)
+- **EP-000 [TECH]**: Bootstrap e Infraestrutura.
+
+### Release 1 — MVP (EP-001..EP-004, 103 pts)
+- **EP-001**: Identity (BC-03, Generic) — 29 pts.
+- **EP-002**: Catalog (BC-01, Core) — 45 pts.
+- **EP-003**: Showcase (BC-02, Supporting) — 21 pts.
+- **EP-004 [TECH]**: Enablers (OpenAPI + Observability) — 8 pts.
+
+### Release 2 — R1 (fora do MVP — Won't)
+- **EP-100 [TECH/funcional]**: Mobile Dioxus (Login, Perfil, Projects, Showcase).
+- **Módulos de vitrine R1**: Gateway, Bulk Process, Feature Flags, PDF, Observability avançada.
+
+> Total MVP: 21 + 103 = **124 story points**.
+
+---
+
+## Decisão sobre Enablers (OpenAPI / Observability)
+
+**Decisão:** OpenAPI é tratado em **duas camadas** — (a) anotações `utoipa` **por BC** (tasks `interface:docs` com Agent `API Docs (Rust / utoipa)` dentro de EP-001/002/003); (b) **aggregator `/docs`** e observability (`/health`, `/metrics`, OTel) no **épico técnico EP-004**.
+
+**Justificativa:** os DTOs/handlers pertencem aos BCs (coesão), mas o *endpoint agregador* e a *telemetria transversal* não têm dono de domínio — agrupá-los em EP-004 torna RF-012/RF-013 explícitos e testáveis sem inflar o Core. Alinha DEC-004 (enablers, não BCs).
+
+---
+
+## EP-000 [TECH]: Bootstrap e Infraestrutura
+
+**Descrição**: Workspace Cargo, shared-kernel, `api` Axum, `web-leptos`, docker-compose dev (Postgres + Redis + mock-protheus), Docker de produção, CI/CD, SQLx migrations, AGENTS.md.
+**BC/SD**: técnico (não é BC)
+**Tamanho**: M
+**Dependências**: Nenhuma
+**Release**: 0
+**OpenSpec**: `bootstrap-portfolio-base`
+**Status (2026-12-11)**: ✅ **Implementado na Fase 3** — workspace + 4 crates, `/health`=200 com Postgres, `cargo leptos build` (SSR+wasm) verde, fmt/clippy/test/coverage (98,25%) e memory-check verdes localmente. Build das imagens Docker fica a cargo do job `build-images` do CI (não executado localmente para não puxar `rust:1-bookworm`).
+
+### US-000: Scaffold do workspace + `/health`
+> Como desenvolvedor, quero o workspace Cargo e `/health`, para que a base suba.
+**Bloqueada por**: Nenhuma (pode começar)
+
+- [ ] `infra:fullstack` Orquestrar setup full-stack Rust (~2h)
+  - **Agent:** `Config Full-Stack Rust`
+  - **Prompt:** "Configure o workspace Cargo do Portfolio Hub: members `shared-kernel`, `api` (Axum :4000), `web-leptos` (SSR :3000). Use OpenSpec (change `bootstrap-portfolio-base`). Não crie módulos de BC ainda."
+- [ ] `infra:setup` Bootstrap backend Axum (~2h)
+  - **Agent:** `Config Project (Rust)`
+  - **Prompt:** "Crie `crates/api` com Axum, AppState (PgPool placeholder), roteador raiz e estrutura `modules/` vazia. Target de build `cargo build` verde."
+- [ ] `infra:setup` Bootstrap web Leptos SSR (~2h)
+  - **Agent:** `Config Project (Leptos)`
+  - **Prompt:** "Crie `crates/web-leptos` com Leptos SSR + Tailwind v4, rota raiz renderizando layout vazio, apontando para a API em `http://localhost:4000`."
+- [ ] `infra:shell-web` Shell admin (sidebar/topbar/rodapé) (~2h)
+  - **Agent:** `Config Shared Web (Leptos)`
+  - **Prompt:** "Configure o shell admin: sidebar colapsável com Dashboard/Projetos/Equipes/Tecnologias/Showcase, topbar e rodapé. Rotas privadas ainda sem guard (guard entra em US-014)."
+- [ ] `interface:controller` Endpoint `GET /health` (~1h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie handler `GET /health` em `crates/api` retornando 200 com `{status:'ok'}` e latência mínima. Sem acesso a banco."
+
+### US-001: Shared Kernel
+> Como desenvolvedor, quero o kernel compartilhado, para que os BCs acumulem erros e sigam a mesma fundação.
+**Bloqueada por**: US-000
+
+- [ ] `domain:shared` Criar shared-kernel (~2h)
+  - **Agent:** `Config Shared Core (Rust)`
+  - **Prompt:** "Crie `crates/shared-kernel` com `DomainResult<T> = std::result::Result<T, DomainErrors>`, `DomainErrors` (Vec de erros, acumula todos), trait `Entity`, trait `ValueObject`, trait `UseCase`. **Não** redefina `Result`. Sem dependência de infra."
+- [ ] `test:unit` Testes do shared-kernel (~2h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste `DomainErrors` acumulando múltiplos erros (RN-008) e os traits base. 100% de cobertura do crate."
+
+### US-002: Docker dev/prod + mock Protheus
+> Como desenvolvedor, quero `docker compose up` + mock, para onboarding reprodutível.
+**Bloqueada por**: US-000
+
+- [ ] `infra:setup` Criar `crates/mock-protheus` (~2h)
+  - **Agent:** `Config New Module (Rust)`
+  - **Prompt:** "Crie o crate `crates/mock-protheus` (Axum :4001) isolado do workspace de domínio, expondo `/mock/protheus/pedidos` e `/mock/protheus/clientes` com dados simulados (sem credenciais)."
+- [ ] `interface:controller` Endpoints do mock Protheus (~1h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Implemente `GET /mock/protheus/pedidos` e `GET /mock/protheus/clientes` retornando JSON estático realista (RF-014)."
+- [ ] `infra:docker` Dockerfiles + docker-compose dev/prod (~3h)
+  - **Agent:** `Config Docker (Rust)`
+  - **Prompt:** "Crie Dockerfile multi-stage para `api` e `web-leptos` (build + runtime enxuto, multi-arch amd64/arm64) e `docker-compose.yml` dev com Postgres + Redis + mock-protheus. Nenhum segredo no arquivo (RNF-006/012/014)."
+- [ ] `test:unit` Testes do mock (~1h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste os handlers do mock Protheus retornando 200 e shape esperado."
+
+### US-003: CI/CD GitHub Actions
+> Como dono, quero pipeline de qualidade, para PR verde e deploy reprodutível.
+**Bloqueada por**: US-000, US-001
+
+- [ ] `infra:cicd` Pipeline CI/CD (fmt, clippy, test, coverage, build, memory) (~3h)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Crie `.github/workflows/ci.yml`: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `cargo llvm-cov` (gate ≥95% domain+app), build Docker em main, job `memory-check` (schedule) e `gitleaks` (RNF-006/009/010/015)."
+
+### US-004: SQLx + migrations + AGENTS.md
+> Como desenvolvedor, quero Postgres via sqlx e documentação de agentes, para schema por módulo.
+**Bloqueada por**: US-000, US-002
+
+- [ ] `infra:migration` Configurar SQLx + migrations por módulo (~2h)
+  - **Agent:** `Config SQLx (Rust)`
+  - **Prompt:** "Configure `sqlx` com `DATABASE_URL`, pasta `migrations/` por módulo e `sqlx::migrate!` no boot. Defina ownership de schema por BC (sem cross-BC join). Decida sqlx puro vs sqlx-cli no CI (PEND-006)."
+- [ ] `infra:db` `AppState` com `PgPool` (~2h)
+  - **Agent:** `Config SQLx (Rust)`
+  - **Prompt:** "Adicione `PgPool` ao `AppState` (container de deps compartilhado, não `Arc<dyn Repo>` por módulo) e injeção via `State` nos handlers."
+- [ ] `infra:docs-agents` Gerar AGENTS.md raiz + por crate (~1h)
+  - **Agent:** `Config AGENTS.md`
+  - **Prompt:** "Crie `AGENTS.md` na raiz e em `crates/{shared-kernel,api,web-leptos,mock-protheus}` com stack, comandos (build/test/fmt/clippy), camadas e skills aplicáveis."
+
+### Fechamento EP-000
+- [ ] `test:coverage` Cobertura ≥95% domain+app do bootstrap (~30min)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Rode `cargo llvm-cov` e garanta ≥95% lines em domain+application do shared-kernel/health."
+- [ ] `quality:ci-verify` Pipeline verde (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Abra PR de bootstrap; corrija fmt/clippy/test/coverage até CI verde."
+- [ ] `quality:memory-leak` Memory-check do bootstrap (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Rode `config-cicd-rs/scripts/check-memory-rs.sh`; confirme job `memory-check` sem findings críticos (RNF-015)."
+
+**Gate EP-000**: `cargo test -p shared-kernel` + `GET /health` = 200 + CI inicial verde.
+
+---
+
+## EP-001: Identity (BC-03, Generic)
+
+**Bounded Context**: BC-03 Identity
+**Descrição**: Usuários, roles, hash de senha, JWT e RBAC.
+**Tamanho**: M
+**Dependências**: EP-000
+**Release**: 1
+**Módulo**: `crates/api/src/modules/identity`
+**OpenSpec**: `ep-001-identity`
+**Nota**: Não há `config-auth-rs` → construir com `core-*-rs` + `backend-controller-rs` (DEC-003).
+
+### US-010: Registro de usuário com hash
+> Como operador, quero registrar usuários com senha em hash, para acesso seguro.
+**Bloqueada por**: US-001, US-004
+
+- [ ] `domain:vo` VOs de Identity (~2h)
+  - **Agent:** `Core Value Object (Rust)`
+  - **Prompt:** "Crie VOs `UserId`, `UserName` (2..100), `Email` (trim+lowercase+formato), `RawPassword` (mín. 8, nunca persistido), `PasswordHash`, `Role` (Admin/Member), `UserStatus`. `Create()` → `DomainResult` acumulando erros (RN-007/RN-009)."
+- [ ] `domain:entity` Aggregate `User` (~2h)
+  - **Agent:** `Core Entity (Rust)`
+  - **Prompt:** "Crie `User` (id, name, email, password_hash, role, status, created_at) com `register`, `change_password`, `assign_role`, `deactivate`/`activate`. Nunca armazena `RawPassword` (RN-007)."
+- [ ] `domain:repository` Porta `UserRepository` (~1h)
+  - **Agent:** `Core Repository (Rust)`
+  - **Prompt:** "Defina trait `UserRepository`: `save`, `find_by_id`, `find_by_email`, `exists_by_email`, `delete` (assíncrono)."
+- [ ] `domain:service` Portas `PasswordHasher`/`TokenIssuer` + `RbacPolicy` (~2h)
+  - **Agent:** `Core Domain Service (Rust)`
+  - **Prompt:** "Defina traits `PasswordHasher::hash/verify`, `TokenIssuer::issue/validate` e o service puro `RbacPolicy::can(role, action)` (RN-006). Sem crate de cripto no domínio."
+- [ ] `app:dto` DTOs de Identity (~1h)
+  - **Agent:** `Core DTO (Rust)`
+  - **Prompt:** "Crie `RegisterInDTO`, `AuthTokenOutDTO`, `UserOutDTO` com serde + `ToSchema` (utoipa)."
+- [ ] `app:usecase` `RegisterUserUseCase` (~2h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Crie `RegisterUserUseCase` que valida via VOs, verifica e-mail único (`exists_by_email`), hasheia via `PasswordHasher` e persiste. Retorna lista completa de `DomainErrors` (RN-007/008/009)."
+- [ ] `infra:persistence` `UserSqlxRepository` (~2h)
+  - **Agent:** `Backend Data (Rust)`
+  - **Prompt:** "Implemente `UserSqlxRepository` com sqlx (PgPool). Mapeie row↔`User`; persista apenas `password_hash`. Trate erro de unicidade de e-mail."
+- [ ] `infra:migration` Tabela `users` (~1h)
+  - **Agent:** `Config SQLx (Rust)`
+  - **Prompt:** "Crie migration `users` (id uuid pk, name, email unique, password_hash, role, status, created_at)."
+- [ ] `interface:controller` `POST /api/users` (registro) (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie handler `POST /api/users` (ou `/api/auth/register`) chamando `RegisterUserUseCase`; 201 no sucesso, 400 com `{errors:[...]}` na falha."
+- [ ] `interface:docs` Anotações utoipa de Identity (~1h)
+  - **Agent:** `API Docs (Rust / utoipa)`
+  - **Prompt:** "Anote DTOs (`ToSchema`) e handlers (`#[utoipa::path]`) de Identity; schemas de Register/Token/User."
+- [ ] `test:unit` Testes de VOs/entity/use case (~2h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste VOs, `User::register`, `RegisterUserUseCase` (email duplicado, senha fraca) e acumulação de erros (RN-007/008/009)."
+
+### US-011: Login + JWT
+> Como operador, quero autenticar e receber JWT, para acessar rotas protegidas.
+**Bloqueada por**: US-010
+
+- [ ] `app:usecase` `LoginUseCase` (~2h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Crie `LoginUseCase` que busca por e-mail, verifica hash via `PasswordHasher::verify` e emite JWT via `TokenIssuer::issue` (claims `sub`,`role`,`exp`). Retorna 401 genérico em falha."
+- [ ] `infra:adapter` Adapters Argon2Hasher + JwtTokenIssuer + AuthGuard (~3h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Implemente `PasswordHasher` com Argon2, `TokenIssuer` com JWT (HS256, secret via env) e middleware `tower` `AuthGuard` que valida o token e injeta `Claims`. Registre no `AppState`."
+- [ ] `interface:controller` `POST /api/auth/login` + guard (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie `POST /api/auth/login` retornando `AuthTokenOutDTO`; aplique `AuthGuard` às rotas privadas; 401 sem token inválido (RNF-004)."
+- [ ] `interface:docs` Documentar claims JWT (~1h)
+  - **Agent:** `API Docs (Rust / utoipa)`
+  - **Prompt:** "Documente o esquema de segurança Bearer e claims `sub/role/exp` (DEC-010) no OpenAPI."
+- [ ] `test:unit` Teste `LoginUseCase` (~2h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste login sucesso/falha; verifique emissão de claims e nunca persistir senha pura."
+- [ ] `test:e2e` Login 200/401 (~2h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: register → login 200 com token; login com senha errada → 401; rota protegida sem Bearer → 401 (RNF-004)."
+
+### US-012: RBAC — admin gerencia usuários/roles
+> Como admin, quero listar/alterar usuários, para governar o acesso.
+**Bloqueada por**: US-011
+
+- [ ] `domain:service` Finalizar `RbacPolicy` (~1h)
+  - **Agent:** `Core Domain Service (Rust)`
+  - **Prompt:** "Implemente `RbacPolicy::can(role, action)` com matriz admin/member (RN-006, DEC-008). Puro, sem I/O."
+- [ ] `app:usecase` `CreateUserUseCase` + `AssignRoleUseCase` (~2h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Crie use cases admin-only: criação de usuário e troca de role. Verifique `RbacPolicy::can` antes de executar (403 se não autorizado)."
+- [ ] `app:query` `ListUsersQuery` (~1h)
+  - **Agent:** `Core Query CQRS (Rust)`
+  - **Prompt:** "Crie `ListUsersQuery` paginado retornando `UserSummary` (id, name, email, role, status)."
+- [ ] `interface:controller` `GET /api/users` + `PUT /api/users/{id}/role` (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie `GET /api/users` (admin) e `PUT /api/users/{id}/role`; 403 para `member` (RN-006)."
+- [ ] `test:unit` Teste `RbacPolicy` (~1h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste a matriz de permissões admin/member (RN-006)."
+- [ ] `test:e2e` 403 para member (~2h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: admin cria/atualiza usuário (200); member recebe 403 em `/api/users` e `/role`."
+
+### US-013: Perfil + troca de senha
+> Como usuário, quero ver/editar perfil e trocar senha, para manter meus dados.
+**Bloqueada por**: US-010
+
+- [ ] `app:usecase` `ChangePasswordUseCase` (~2h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Crie `ChangePasswordUseCase` validando a senha atual via `PasswordHasher::verify` e re-hasheando a nova (RN-007). Retorne lista de erros."
+- [ ] `app:query` `GetProfileQuery` (~1h)
+  - **Agent:** `Core Query CQRS (Rust)`
+  - **Prompt:** "Crie `GetProfileQuery` retornando `UserOutDTO` do usuário autenticado (`sub`)."
+- [ ] `interface:controller` `GET/PUT /api/me` + `PUT /api/me/password` (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie endpoints de perfil autenticados; `PUT /api/me/password` com senha atual + nova (RNF-004)."
+- [ ] `interface:docs` Anotações utoipa de perfil (~1h)
+  - **Agent:** `API Docs (Rust / utoipa)`
+  - **Prompt:** "Documente `/api/me` e `/api/me/password` no OpenAPI."
+- [ ] `test:unit` Teste troca de senha (~2h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste `ChangePasswordUseCase` (senha atual correta/incorreta, nova fraca) e `GetProfileQuery`."
+- [ ] `test:e2e` Perfil/senha (~2h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: login → GET /api/me → PUT /api/me → PUT /api/me/password; verifique 200 e erros 400."
+
+### US-014: Web admin de autenticação
+> Como operador/admin, quero telas de auth no Leptos, para sessão/guards/RBAC.
+**Bloqueada por**: US-011
+
+- [ ] `interface:entity` Entidades UI de Identity (~2h)
+  - **Agent:** `Frontend Entity (Leptos)`
+  - **Prompt:** "Crie `AuthSession`, `LoginForm`, `UserSummary`, `UserForm`, `ProfileForm`, `ChangePasswordForm` como structs espelho (sem regra de negócio)."
+- [ ] `interface:usecase` Use cases UI de Identity (~2h)
+  - **Agent:** `Frontend UseCase (Leptos)`
+  - **Prompt:** "Crie `LoginUseCase`, `LogoutUseCase`, `ListUsersUseCase`, `CreateUserUseCase`, `AssignRoleUseCase`, `LoadProfileUseCase`, `UpdateProfileUseCase`, `ChangePasswordUseCase` chamando repositórios HTTP."
+- [ ] `interface:repository` Repositórios HTTP de Identity (~2h)
+  - **Agent:** `Frontend Repository (Leptos)`
+  - **Prompt:** "Crie `IAuthApi`, `IUserApi`, `IProfileApi` com reqwest/server fns contra a API Axum; preserve `{errors:[...]}` (RN-008). Token em `AuthSession`."
+- [ ] `interface:page` Páginas de auth (~3h)
+  - **Agent:** `Frontend Page (Leptos)`
+  - **Prompt:** "Crie `/login`, `/logout`, `/users`, `/users/new`, `/users/{id}/role`, `/profile`, `/profile/password`. Guards: sem token → `/login`; `/users*` só admin."
+- [ ] `interface:form-web` Formulários de auth (~2h)
+  - **Agent:** `Frontend Form (Leptos)`
+  - **Prompt:** "Formulários de login, criação de usuário, troca de role, perfil e senha; exiba a lista completa de erros do backend."
+- [ ] `test:unit-web` Testes dos use cases UI (~2h)
+  - **Agent:** `Frontend UseCase (Leptos)`
+  - **Prompt:** "Teste `LoginUseCase`, `ListUsersUseCase`, `ChangePasswordUseCase` com repositórios mockados (sucesso + erro)."
+
+### Fechamento EP-001
+- [ ] `test:coverage` Cobertura ≥95% Identity (~30min)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Garanta ≥95% lines em domain+application do módulo identity."
+- [ ] `quality:ci-verify` CI verde (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "PR de identity: fmt/clippy/test/coverage/E2E verdes."
+- [ ] `quality:memory-leak` Memory-check Identity (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Rode check-memory-rs; sem findings críticos (Arc/JWT/DB pool)."
+
+---
+
+## EP-002: Catalog (BC-01, Core)
+
+**Bounded Context**: BC-01 Catalog
+**Descrição**: Project, Team, Member, Technology, vínculos N:N, listagem/filtro, dashboard de saúde.
+**Tamanho**: G
+**Dependências**: EP-000, EP-001 (owner válido via Identity)
+**Release**: 1
+**Módulo**: `crates/api/src/modules/catalog`
+**OpenSpec**: `ep-002-catalog`
+
+### US-020: VOs do Catalog
+> Como desenvolvedor, quero os VOs do Catalog, para validar entradas antes de persistir.
+**Bloqueada por**: US-001, US-004
+
+- [ ] `domain:vo` VOs de Project (~2h)
+  - **Agent:** `Core Value Object (Rust)`
+  - **Prompt:** "Crie `ProjectId`, `ProjectName` (2..120), `ProjectDescription` (≤2000), `Period` (RN-003: start≤end), `ProjectStatus` (Planned/InProgress/Completed/Cancelled/Archived), `OwnerId` (não vazio)."
+- [ ] `domain:vo` VOs de Team/Member/Technology (~2h)
+  - **Agent:** `Core Value Object (Rust)`
+  - **Prompt:** "Crie `TeamId/TeamName`, `MemberId/MemberName/MemberEmail/MemberRole`, `TechId/TechTag` (trim+lowercase+colapsa, 1..40 — RN-005), `TechCategory`. Acumule erros (RN-008/009)."
+- [ ] `test:unit` Testes dos VOs (~2h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste `Period` (RN-003), `TechTag` normalização/dedupe (RN-005) e acumulação de erros (RN-008/009)."
+
+### US-021: Aggregate Project + owner válido
+> Como equipe, quero cadastrar/editar/arquivar projetos, para o portfólio refletir o ciclo de vida.
+**Bloqueada por**: US-020, US-010
+
+- [ ] `domain:entity` Aggregate `Project` (~3h)
+  - **Agent:** `Core Entity (Rust)`
+  - **Prompt:** "Crie `Project` com `create/rename/change_description/change_status/archive/assign_owner/link_*/unlink_*/is_archived`. `archive()` só se `Completed|Cancelled` (RN-001); `change_status` valida transição só para frente (DEC-011). `team_ids`/`tech_ids` como Set."
+- [ ] `domain:repository` Porta `ProjectRepository` (~1h)
+  - **Agent:** `Core Repository (Rust)`
+  - **Prompt:** "Defina trait `ProjectRepository`: `save`, `find_by_id`, `delete`, `exists`."
+- [ ] `app:dto` DTOs de Project (~1h)
+  - **Agent:** `Core DTO (Rust)`
+  - **Prompt:** "Crie `ProjectInDTO`, `ProjectOutDTO` com serde + `ToSchema`."
+- [ ] `app:usecase` `CreateProjectUseCase` (~2h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Crie `CreateProjectUseCase`: valida VOs, valida `owner_id` via `UserDirectoryPort::user_exists` (RN-002/DEC-013), cria `Project` e persiste. Falha com lista completa de erros."
+- [ ] `app:usecase` `UpdateProjectUseCase` + `ArchiveProjectUseCase` (~2h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Edite nome/descrição/período/status e implemente `ArchiveProjectUseCase` chamando `Project::archive()` (RN-001) e publicando `ProjectArchived` (bus in-process)."
+- [ ] `infra:persistence` `ProjectSqlxRepository` (~2h)
+  - **Agent:** `Backend Data (Rust)`
+  - **Prompt:** "Implemente `ProjectSqlxRepository` com sqlx; mapeie row↔`Project`, incluindo Sets de team/tech ids."
+- [ ] `infra:adapter` `UserDirectoryPort` no módulo identity (~1h)
+  - **Agent:** `Backend Data (Rust)`
+  - **Prompt:** "Implemente `UserDirectoryPort::user_exists`/`get_summary` no módulo identity consultando `users` (sem expor entidade cross-BC)."
+- [ ] `infra:migration` Tabelas de Project + vínculos (~2h)
+  - **Agent:** `Config SQLx (Rust)`
+  - **Prompt:** "Crie migrations `projects`, `project_teams`, `project_techs` (FKs lógicas por id, unique pair)."
+- [ ] `interface:controller` `/api/projects` + archive (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie `POST /api/projects`, `PUT /api/projects/{id}`, `POST /api/projects/{id}/archive`; 201/200 e `{errors:[...]}` em erro."
+- [ ] `interface:docs` Anotações utoipa de Project (~1h)
+  - **Agent:** `API Docs (Rust / utoipa)`
+  - **Prompt:** "Anote DTOs e handlers de Project no OpenAPI."
+- [ ] `test:unit` Testes Project + use cases (~3h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste `archive()` (RN-001), transições (DEC-011), owner inválido (RN-002/DEC-013) e `Period` (RN-003)."
+- [ ] `test:e2e` CRUD/arquivar Project (~2h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: criar projeto (owner válido) → editar → arquivar (só se Completed/Cancelled) → 400 com erros."
+
+### US-022: Team + Member
+> Como equipe, quero equipes e membros únicos por e-mail, para organizar as pessoas.
+**Bloqueada por**: US-020
+
+- [ ] `domain:entity` Aggregate `Team` + `Member` (~3h)
+  - **Agent:** `Core Entity (Rust)`
+  - **Prompt:** "Crie `Team` (id, name, members) com `add_member` (dedupe por `MemberEmail` normalizado — RN-004/DEC-012), `remove_member`, `change_member_role`. `Member` é entity interna."
+- [ ] `domain:repository` Porta `TeamRepository` (~1h)
+  - **Agent:** `Core Repository (Rust)`
+  - **Prompt:** "Defina trait `TeamRepository`: `save`, `find_by_id`, `delete`, `exists`."
+- [ ] `app:dto` DTOs de Team/Member (~1h)
+  - **Agent:** `Core DTO (Rust)`
+  - **Prompt:** "Crie `TeamInDTO`, `TeamOutDTO`, `MemberInDTO`."
+- [ ] `app:usecase` `CreateTeamUseCase` + `AddMemberUseCase` (~2h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Crie use cases de equipe e membros; aplique RN-004/DEC-012 e retorne lista de erros."
+- [ ] `infra:persistence` `TeamSqlxRepository` (~2h)
+  - **Agent:** `Backend Data (Rust)`
+  - **Prompt:** "Implemente `TeamSqlxRepository` (Team + Members), mapeando `toDomain/fromDomain`."
+- [ ] `infra:migration` Tabelas `teams`/`members` (~1h)
+  - **Agent:** `Config SQLx (Rust)`
+  - **Prompt:** "Crie migrations `teams` e `members` (member pertence a team; unique (team_id, email))."
+- [ ] `interface:controller` `/api/teams` (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie `GET/POST/PUT /api/teams` usando os use cases; erros como `{errors:[...]}`."
+- [ ] `interface:docs` Anotações utoipa de Team (~1h)
+  - **Agent:** `API Docs (Rust / utoipa)`
+  - **Prompt:** "Anote DTOs e handlers de Team/Member."
+- [ ] `test:unit` Teste `add_member` (~2h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste dedupe por e-mail na equipe (RN-004/DEC-012) e mesma pessoa em equipes diferentes (permitido)."
+- [ ] `test:e2e` Equipes/membros (~2h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: criar equipe → adicionar 2 membros (mesmo e-mail → erro) → editar papel."
+
+### US-023: Technology (catálogo global)
+> Como equipe, quero um catálogo global de tecnologias normalizadas.
+**Bloqueada por**: US-020
+
+- [ ] `domain:entity` Aggregate `Technology` (~2h)
+  - **Agent:** `Core Entity (Rust)`
+  - **Prompt:** "Crie `Technology` (id, tag: TechTag, category) com `create/rename/change_category`; tag sempre normalizada (RN-005)."
+- [ ] `domain:repository` Porta `TechnologyRepository` (~1h)
+  - **Agent:** `Core Repository (Rust)`
+  - **Prompt:** "Defina trait com `save`, `find_by_id`, `find_by_tag`, `delete`."
+- [ ] `app:dto` DTOs de Technology (~1h)
+  - **Agent:** `Core DTO (Rust)`
+  - **Prompt:** "Crie `TechnologyInDTO`, `TechnologyOutDTO`."
+- [ ] `app:usecase` `CreateTechnologyUseCase` (~1h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Crie `CreateTechnologyUseCase` normalizando a tag e rejeitando duplicata global (RN-005/DEC-016)."
+- [ ] `infra:persistence` `TechnologySqlxRepository` (~2h)
+  - **Agent:** `Backend Data (Rust)`
+  - **Prompt:** "Implemente repositório sqlx e trate violação de unicidade de `tag`."
+- [ ] `infra:migration` `technologies` com unique tag (~1h)
+  - **Agent:** `Config SQLx (Rust)`
+  - **Prompt:** "Crie migration `technologies` (id, tag unique, category) — unicidade global (DEC-016)."
+- [ ] `interface:controller` `/api/technologies` (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie `GET/POST /api/technologies`; 201/200 e `{errors:[...]}`."
+- [ ] `interface:docs` Anotações utoipa de Technology (~1h)
+  - **Agent:** `API Docs (Rust / utoipa)`
+  - **Prompt:** "Anote DTOs/handlers de Technology."
+- [ ] `test:unit` Teste `TechTag`/unicidade (~2h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste normalização (RN-005) e rejeição de duplicata global (DEC-016)."
+- [ ] `test:e2e` Technologies (~1h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: criar tech → duplicata (case/space) → 400."
+
+### US-024: Vínculos N:N
+> Como equipe, quero vincular equipes/tecnologias ao projeto, de forma idempotente.
+**Bloqueada por**: US-021, US-022, US-023
+
+- [ ] `app:usecase` Link/Unlink Projeto↔Equipe/Tecnologia (~2h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Crie `LinkProjectTeamUseCase`, `UnlinkProjectTeamUseCase`, `LinkProjectTechnologyUseCase`, `UnlinkProjectTechnologyUseCase`; vínculos idempotentes via métodos `link_*`/`unlink_*` do `Project`."
+- [ ] `interface:controller` Endpoints de vínculo (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie `POST/DELETE /api/projects/{id}/teams` e `POST/DELETE /api/projects/{id}/techs`; 204 no delete."
+- [ ] `test:unit` Teste de idempotência (~1h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste que vincular duas vezes não duplica e desvincular remove."
+- [ ] `test:e2e` Vínculos (~2h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: criar projeto+equipe+tech → vincular → consultar → desvincular."
+
+### US-025: Listagem/filtro/paginação
+> Como equipe, quero listar/filtrar/paginar projetos.
+**Bloqueada por**: US-021
+
+- [ ] `app:query` `ListProjectsQuery` + `ProjectFilter` (~2h)
+  - **Agent:** `Core Query CQRS (Rust)`
+  - **Prompt:** "Crie `ListProjectsQuery` com filtros status/team/tech, `Page<T>` e ordenação estável (RF-007)."
+- [ ] `infra:persistence` Query SQL de listagem (~2h)
+  - **Agent:** `Backend Data (Rust)`
+  - **Prompt:** "Implemente a leitura paginada com SQL (LIMIT/OFFSET, ORDER BY estável). Otimize para p95 < 200ms (RNF-001)."
+- [ ] `interface:controller` `GET /api/projects` (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie `GET /api/projects?status=&team=&tech=&page=` retornando `Page<ProjectSummary>`."
+- [ ] `test:unit` Teste da query (~1h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste montagem de filtros e paginação."
+- [ ] `test:e2e` Filtro/paginação (~2h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: criar N projetos → filtrar por status/equipe/tech → paginar/ordenar."
+
+### US-026: Dashboard de saúde
+> Como equipe, quero totais por status/equipe/tecnologia.
+**Bloqueada por**: US-021, US-022, US-023
+
+- [ ] `app:query` `GetHealthDashboardQuery` (`HealthQuery`) (~2h)
+  - **Agent:** `Core Query CQRS (Rust)`
+  - **Prompt:** "Crie `HealthQuery` com `totals_by_status/by_team/by_technology` (RF-008). Default: SQL agregado."
+- [ ] `domain:service` `PortfolioHealthCalculator` (opcional) (~1h)
+  - **Agent:** `Core Domain Service (Rust)`
+  - **Prompt:** "Opcional: cálculo puro de agregações caso a query não resolva em SQL. Se SQL bastar, deixe como `Could`."
+- [ ] `infra:persistence` Agregações SQL (~2h)
+  - **Agent:** `Backend Data (Rust)`
+  - **Prompt:** "Implemente as agregações (`GROUP BY`) otimizadas (RNF-001)."
+- [ ] `interface:controller` `GET /api/health-dashboard` (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie `GET /api/health-dashboard` retornando `HealthDashboard`."
+- [ ] `test:unit` Teste do dashboard (~1h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste agregação com zero e com dados."
+- [ ] `test:e2e` Dashboard (~2h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: criar dados → GET dashboard → conferir totais."
+
+### US-027: Web admin do Catalog
+> Como equipe, quero as telas do Catalog no Leptos.
+**Bloqueada por**: US-021, US-022, US-023, US-025, US-026, US-014
+
+- [ ] `interface:entity` Entidades UI do Catalog (~2h)
+  - **Agent:** `Frontend Entity (Leptos)`
+  - **Prompt:** "Crie `ProjectSummary`, `ProjectForm`, `TeamSummary`, `TeamForm`, `TechTagItem`, `TechForm`, `HealthDashboard` (DTO espelho)."
+- [ ] `interface:usecase` Use cases UI do Catalog (~3h)
+  - **Agent:** `Frontend UseCase (Leptos)`
+  - **Prompt:** "Crie `ListProjectsUseCase`, `SaveProjectUseCase`, `ArchiveProjectUseCase`, `GetHealthDashboardUseCase`, `ListTeamsUseCase`, `SaveTeamUseCase`, `ListTechnologiesUseCase`, `SaveTechnologyUseCase` (HTTP)."
+- [ ] `interface:repository` Repositórios HTTP do Catalog (~3h)
+  - **Agent:** `Frontend Repository (Leptos)`
+  - **Prompt:** "Crie `IProjectApi`, `IHealthApi`, `ITeamApi`, `ITechnologyApi` (reqwest/server fns), preservando `{errors:[...]}` (DEC-015/RN-008)."
+- [ ] `interface:page` Páginas do Catalog (~3h)
+  - **Agent:** `Frontend Page (Leptos)`
+  - **Prompt:** "Crie `/` (dashboard), `/projects`, `/projects/new`, `/projects/{id}`, `/projects/{id}/edit`, `/teams`, `/teams/new`, `/teams/{id}/edit`, `/technologies`. Botão Arquivar só para Completed/Cancelled."
+- [ ] `interface:form-web` Formulários do Catalog (~3h)
+  - **Agent:** `Frontend Form (Leptos)`
+  - **Prompt:** "Formulários de projeto (com multiselect de equipes/techs), equipe/membros e tecnologia; exiba a lista completa de erros."
+- [ ] `test:unit-web` Testes dos use cases UI (~2h)
+  - **Agent:** `Frontend UseCase (Leptos)`
+  - **Prompt:** "Teste `ListProjectsUseCase`, `ArchiveProjectUseCase`, `GetHealthDashboardUseCase` com repositórios mockados."
+
+### Fechamento EP-002
+- [ ] `test:coverage` Cobertura ≥95% Catalog (~30min)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Garanta ≥95% lines em domain+application do catalog."
+- [ ] `quality:ci-verify` CI verde (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "PR de catalog: fmt/clippy/test/coverage/E2E verdes."
+- [ ] `quality:memory-leak` Memory-check Catalog (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Rode check-memory-rs; sem findings críticos (Arc/Sets/DB pool)."
+
+---
+
+## EP-003: Showcase (BC-02, Supporting)
+
+**Bounded Context**: BC-02 Showcase
+**Descrição**: Entradas das 20 ideias (status, release, link, README), seed idempotente, leitura pública e edição.
+**Tamanho**: M
+**Dependências**: EP-000, EP-002 (ProjectLookupPort/`ProjectRef`)
+**Release**: 1
+**Módulo**: `crates/api/src/modules/showcase`
+**OpenSpec**: `ep-003-showcase`
+
+### US-030: Seed das 20 ideias
+> Como dono, quero o dataset das 20 ideias idempotente.
+**Bloqueada por**: US-004, US-001
+
+- [ ] `domain:vo` VOs de Showcase (~2h)
+  - **Agent:** `Core Value Object (Rust)`
+  - **Prompt:** "Crie `ShowcaseEntryId`, `IdeaNumber` (1..=20), `IdeaTitle` (2..120), `IdeaSummary` (≤500), `ReleaseTag` (Mvp/R1..R4), `ShowcaseStatus` (Planned/InProgress/Done), `DemoLink` (URL http(s)), `ReadmeMarkdown`, `ProjectRef` (Option<ProjectId>)."
+- [ ] `domain:entity` Aggregate `ShowcaseEntry` (~2h)
+  - **Agent:** `Core Entity (Rust)`
+  - **Prompt:** "Crie `ShowcaseEntry` com `create/update_content/change_status/link_project/publish`; `publish`→`Done` valida README + demo link (DEC-014)."
+- [ ] `domain:repository` Porta `ShowcaseEntryRepository` (~1h)
+  - **Agent:** `Core Repository (Rust)`
+  - **Prompt:** "Defina trait: `save`, `find_by_id`, `find_by_idea_number`, `delete`, `bulk_upsert_seed`."
+- [ ] `app:usecase` `SeedShowcaseUseCase` (~2h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Crie `SeedShowcaseUseCase` que lê `seed/ideas.json` (20 entradas, nº 1..20 único) e faz upsert idempotente por `idea_number`."
+- [ ] `infra:persistence` `ShowcaseSqlxRepository` (~2h)
+  - **Agent:** `Backend Data (Rust)`
+  - **Prompt:** "Implemente repositório sqlx com `bulk_upsert_seed` (ON CONFLICT idea_number)."
+- [ ] `infra:migration` Tabela `showcase_entries` (~1h)
+  - **Agent:** `Config SQLx (Rust)`
+  - **Prompt:** "Crie migration `showcase_entries` (id, idea_number unique, title, summary, status, release, demo_link, readme_md, project_id)."
+- [ ] `infra:seed` `seed/ideas.json` + seed runner (~2h)
+  - **Agent:** `Config SQLx (Rust)`
+  - **Prompt:** "Crie `seed/ideas.json` com as 20 ideias (título, resumo, release) e um runner que chama `SeedShowcaseUseCase` no boot de dev."
+- [ ] `test:unit` Teste do seed (~1h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste validação do dataset (nº único, release válida) e idempotência do upsert."
+
+### US-031: ShowcaseEntry update/publish
+> Como equipe/admin, quero editar status/link/README de uma entrada.
+**Bloqueada por**: US-030, US-021
+
+- [ ] `app:dto` DTOs de Showcase (~1h)
+  - **Agent:** `Core DTO (Rust)`
+  - **Prompt:** "Crie `ShowcaseEntryInDTO`, `ShowcaseEntryOutDTO`, `ShowcaseCardDTO`."
+- [ ] `app:usecase` `UpdateShowcaseEntryUseCase` (~2h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Edite status/link/README; se `status == Done`, exija README + demo link (DEC-014); valide `project_ref` via `ProjectLookupPort`."
+- [ ] `infra:adapter` `ProjectLookupPort` (Catalog) (~1h)
+  - **Agent:** `Backend Data (Rust)`
+  - **Prompt:** "Implemente `ProjectLookupPort::project_exists` consultando o módulo catalog (por id, sem join)."
+- [ ] `interface:controller` `PUT /api/showcase/{idea}` (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie `PUT /api/showcase/{idea}`; 200/400 com `{errors:[...]}`."
+- [ ] `interface:docs` Anotações utoipa de Showcase (~1h)
+  - **Agent:** `API Docs (Rust / utoipa)`
+  - **Prompt:** "Anote DTOs/handlers de Showcase."
+- [ ] `test:unit` Teste `publish` (DEC-014) (~1h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste `publish` sem README/link → erro; com ambos → Done; `project_ref` inválido → erro."
+- [ ] `test:e2e` Edição Showcase (~2h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: editar entrada; publicar sem link → 400; com link+README → 200."
+
+### US-032: Leitura pública do Showcase
+> Como recrutador/CTO/cliente, quero navegar a galeria e ler o README.
+**Bloqueada por**: US-030
+
+- [ ] `app:query` `ListShowcaseQuery` + `GetShowcaseEntryQuery` (~2h)
+  - **Agent:** `Core Query CQRS (Rust)`
+  - **Prompt:** "Crie queries de listagem (filtro release/status, paginado) e detalhe por `idea_number`."
+- [ ] `infra:persistence` Leitura de Showcase (~1h)
+  - **Agent:** `Backend Data (Rust)`
+  - **Prompt:** "Implemente leitura (cards + detalhe) com SQL."
+- [ ] `interface:controller` `GET /api/showcase` + `/{idea}` (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Crie `GET /api/showcase` e `GET /api/showcase/{idea}` **públicos** (sem guard)."
+- [ ] `test:unit` Teste das queries (~1h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste filtros por release/status e detalhe."
+- [ ] `test:e2e` Leitura pública (~1h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: GET `/api/showcase` sem token → 200; filtro por release; detalhe por idea."
+
+### US-033: Web Showcase
+> Como público/equipe, quero as telas do Showcase no Leptos.
+**Bloqueada por**: US-031, US-032, US-014
+
+- [ ] `interface:entity` Entidades UI de Showcase (~1h)
+  - **Agent:** `Frontend Entity (Leptos)`
+  - **Prompt:** "Crie `ShowcaseCard`, `ShowcaseDetail`, `ShowcaseForm`."
+- [ ] `interface:usecase` Use cases UI de Showcase (~2h)
+  - **Agent:** `Frontend UseCase (Leptos)`
+  - **Prompt:** "Crie `ListShowcaseUseCase`, `GetShowcaseEntryUseCase`, `UpdateShowcaseEntryUseCase`."
+- [ ] `interface:repository` Repositório HTTP de Showcase (~2h)
+  - **Agent:** `Frontend Repository (Leptos)`
+  - **Prompt:** "Crie `IShowcaseApi` (reqwest/server fns); preserve `{errors:[...]}`."
+- [ ] `interface:page` Páginas de Showcase (~2h)
+  - **Agent:** `Frontend Page (Leptos)`
+  - **Prompt:** "Crie `/showcase` e `/showcase/{idea}` públicos; `/showcase/{idea}/edit` protegido (redirect `/login`)."
+- [ ] `interface:form-web` Formulário de edição (~2h)
+  - **Agent:** `Frontend Form (Leptos)`
+  - **Prompt:** "Formulário status/link/README; valida `Done` com README+link e exibe erros."
+- [ ] `test:unit-web` Testes dos use cases UI (~1h)
+  - **Agent:** `Frontend UseCase (Leptos)`
+  - **Prompt:** "Teste `ListShowcaseUseCase`, `UpdateShowcaseEntryUseCase` com mocks."
+
+### Fechamento EP-003
+- [ ] `test:coverage` Cobertura ≥95% Showcase (~30min)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Garanta ≥95% lines em domain+application do showcase."
+- [ ] `quality:ci-verify` CI verde (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "PR de showcase: fmt/clippy/test/coverage/E2E verdes."
+- [ ] `quality:memory-leak` Memory-check Showcase (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Rode check-memory-rs; sem findings críticos."
+
+---
+
+## EP-004 [TECH]: Enablers (OpenAPI consolidado + Observability)
+
+**Descrição**: `/docs` agregado (utoipa) e telemetria transversal (`/health`, `/metrics`, OTel).
+**BC/SD**: enablers (SD-04/SD-05) — não é BC (DEC-004)
+**Tamanho**: P
+**Dependências**: EP-001, EP-002, EP-003
+**Release**: 1
+**OpenSpec**: `ep-004-enablers`
+
+### US-040: OpenAPI consolidado em `/docs`
+> Como recrutador/CTO, quero OpenAPI em `/docs`.
+**Bloqueada por**: US-027, US-033, US-014
+
+- [ ] `interface:docs` Agregador OpenAPI + Swagger UI (~3h)
+  - **Agent:** `API Docs (Rust / utoipa)`
+  - **Prompt:** "Crie o agregador `utoipa` (`#[derive(OpenApi)]`) registrando schemas/handlers de Identity/Catalog/Showcase; monte Swagger UI em `/docs`; documente segurança Bearer (claims `sub/role/exp`)."
+- [ ] `test:e2e` `/docs` disponível (~1h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: `GET /docs` → 200; o JSON OpenAPI contém endpoints de Identity/Catalog/Showcase."
+- [ ] `quality:ci-verify` CI verde dos enablers (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Verifique build/test/coverage verdes com o aggregator."
+
+### US-041: Observability (`/health`, `/metrics`, OTel)
+> Como dono/equipe, quero health, métricas e traces.
+**Bloqueada por**: US-000, US-004
+
+- [ ] `infra:observability` Middleware de telemetria (~3h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Adicione `/metrics` (axum-prometheus ou manual — PEND-005), `/health` e tracing OTel em 100% das rotas via `tower` (RNF-008)."
+- [ ] `infra:cicd` Checks de métricas/traces no CI (~1h)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Inclua no CI verificação de `/metrics` e do job de memória; publique artefatos de trace em teste."
+- [ ] `test:e2e` `/metrics` e `/health` (~1h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "E2E: `/health` 200 (<20ms), `/metrics` expõe contadores por rota."
+- [ ] `quality:memory-leak` Memory-check dos enablers (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Rode check-memory-rs; confirme sem vazamento em middlewares/pool."
+
+### Fechamento EP-004
+- [ ] `quality:ci-verify` CI final do MVP (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Feche com PR final: fmt/clippy/test/coverage(≥95%)/E2E/memory verdes em todo o workspace."
+
+---
+
+## Cobertura de RN nas tasks (RN-001..RN-009)
+
+| RN | Regra | Story(ies) | Task(s) que garantem |
+|---|---|---|---|
+| RN-001 | Arquivar só Completed/Cancelled | US-021 | `domain:entity` Project + `ArchiveProjectUseCase` |
+| RN-002 | Owner válido (DEC-013) | US-021 | `CreateProjectUseCase` + `UserDirectoryPort` |
+| RN-003 | `Period` start≤end | US-020, US-021 | `domain:vo` Project VOs + testes |
+| RN-004 | Membro único/e-mail (DEC-012) | US-022 | `domain:entity` Team + `add_member` + teste |
+| RN-005 | TechTag normalizada (DEC-016) | US-020, US-023 | `domain:vo` TechTag + migration unique |
+| RN-006 | Só admin gerencia usuários | US-012 | `RbacPolicy` + handler + E2E 403 |
+| RN-007 | Senha nunca pura | US-010, US-011, US-013 | `PasswordHasher` + `User` + use cases |
+| RN-008 | Lista completa de erros | US-001 e todos | `DomainErrors` + controllers `{errors:[...]}` |
+| RN-009 | Validação por VO | US-020 e todos | VOs nos use cases |
+
+> Cobertura RN: **9/9**. Cobertura RF: **14/14** (ver `traceability.md`).
+
+---
+
+## Veredito de prontidão (gate Fase 2 → Fase 3)
+
+| Critério do gate | Situação |
+|---|---|
+| Backlog com EP-000 bootstrap (+docker +CI/CD +shared +SQLx +shell web) | ✅ |
+| 1 épico por BC + enablers técnicos | ✅ (EP-001/002/003 + EP-004) |
+| Tasks inside-out com **Agent** + **Prompt** por task | ✅ (152 tasks) |
+| Web=Sim com cadeia completa `entity→usecase→repository→page→form` por BC | ✅ (US-014/027/033) |
+| Mobile marcado como release futura (sem tasks no MVP) | ✅ |
+| RN-001..RN-009 cobertas | ✅ (9/9) |
+| RF-001..RF-014 cobertas | ✅ (14/14) |
+| Fechamento de épico com test:unit/coverage/e2e/ci-verify/memory | ✅ (EP-000..EP-004) |
+| DoR (T11) por story | ✅ (24/24 PRONTO — `dor.md`) |
+| Nenhum código escrito antes do backlog+DoR | ✅ (apenas docs) |
+| Somatório header × conteúdo | ✅ (contadores validados) |
+
+**Veredito:** 🟢 **PRONTO para o `ddd-implementer` (Fase 3)**. O gate "sem código antes de backlog + DoR aprovados" está **atendido**. Iniciar por **EP-000** (`bootstrap-portfolio-base`), depois **EP-001 Identity** → **EP-002 Catalog** → **EP-003 Showcase** → **EP-004 Enablers**.
+
+---
+
+## Próximos passos (Fase 3)
+
+1. `openspec-propose "bootstrap-portfolio-base"` → `openspec-apply-change` (EP-000).
+2. Por BC: `openspec-propose "ep-XXX-<bc>"` → `openspec-apply-change` → `openspec-archive-change`.
+3. Manter `backlog.md` como fonte única de tasks; registrar mudanças pós-baseline em T08/T09.
+4. Mobile (R1): abrir `openspec-propose "ep-100-mobile-dioxus"` com `config-mobile-dioxus-rs`.
