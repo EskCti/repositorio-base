@@ -3,6 +3,12 @@ use leptos_meta::*;
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
+use crate::features::identity::presentation::pages::{
+    AssignRolePage, ChangePasswordPage, LoginPage, LogoutPage, ProfilePage, UserNewPage, UsersPage,
+};
+#[cfg(target_arch = "wasm32")]
+use crate::features::identity::presentation::session_context::load_stored_session;
+use crate::features::identity::presentation::session_context::SessionContext;
 use crate::layouts::admin_shell::AdminShell;
 use crate::pages::{
     dashboard::DashboardPage, examples::ExamplesPage, placeholder::PlaceholderPage,
@@ -11,6 +17,24 @@ use crate::pages::{
 #[component]
 pub fn App() -> impl IntoView {
     provide_meta_context();
+
+    // Sessão global do Identity (token + role) + reidratação do `localStorage`.
+    let session = SessionContext::provide();
+    Effect::new(move |_| {
+        // Apenas no browser: o SSR renderiza estado anônimo (`ready = false`)
+        // para que SSR e primeiro render do cliente coincidam na hidratação.
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(stored) = load_stored_session() {
+                session.session.set(Some(stored));
+            }
+            session.ready.set(true);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = session;
+        }
+    });
 
     view! {
         <Stylesheet id="leptos" href="/pkg/web-leptos.css"/>
@@ -24,6 +48,15 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/teams") view=|| view! { <PlaceholderPage title="Equipes"/> }/>
                     <Route path=path!("/technologies") view=|| view! { <PlaceholderPage title="Tecnologias"/> }/>
                     <Route path=path!("/showcase") view=|| view! { <PlaceholderPage title="Showcase"/> }/>
+
+                    // US-014 — Identity web admin
+                    <Route path=path!("/login") view=LoginPage/>
+                    <Route path=path!("/logout") view=LogoutPage/>
+                    <Route path=path!("/users") view=UsersPage/>
+                    <Route path=path!("/users/new") view=UserNewPage/>
+                    <Route path=path!("/users/:id/role") view=AssignRolePage/>
+                    <Route path=path!("/profile") view=ProfilePage/>
+                    <Route path=path!("/profile/password") view=ChangePasswordPage/>
                 </Routes>
             </AdminShell>
         </Router>

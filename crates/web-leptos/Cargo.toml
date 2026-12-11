@@ -34,6 +34,12 @@ reqwest = { version = "0.12", features = ["json"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
+# Sessão persistida no `localStorage` do browser (apenas wasm). O SSR renderiza
+# estado anônimo; a hidratação reidrata do storage.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["Window", "Storage"] }
+
 [features]
 default = ["ssr"]
 ssr = ["leptos/ssr", "leptos_meta/ssr", "leptos_router/ssr"]
