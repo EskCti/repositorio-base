@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::modules::catalog::domain::ports::{Page, ProjectSummary};
 use crate::modules::catalog::domain::{Member, Project, Team, Technology};
 
 /// Contrato de entrada da criação de projeto.
@@ -175,6 +176,73 @@ pub struct LinkTeamInDTO {
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct LinkTechnologyInDTO {
     pub technology_id: String,
+}
+
+/// Parâmetros de query da listagem de projetos (RF-007).
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct ListProjectsParams {
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub team: Option<String>,
+    #[serde(default)]
+    pub tech: Option<String>,
+    #[serde(default)]
+    pub page: Option<u32>,
+    #[serde(default)]
+    pub per_page: Option<u32>,
+}
+
+/// Item (resumo) da listagem de projetos.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ProjectSummaryOutDTO {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub start: Option<String>,
+    pub end: Option<String>,
+    pub owner_id: String,
+    pub team_ids: Vec<String>,
+    pub tech_ids: Vec<String>,
+}
+
+impl ProjectSummaryOutDTO {
+    pub fn from_summary(summary: &ProjectSummary) -> Self {
+        Self {
+            id: summary.id.to_string(),
+            name: summary.name.clone(),
+            status: summary.status.as_str().to_string(),
+            start: summary.start.map(|date| date.to_string()),
+            end: summary.end.map(|date| date.to_string()),
+            owner_id: summary.owner_id.to_string(),
+            team_ids: summary.team_ids.iter().map(ToString::to_string).collect(),
+            tech_ids: summary.tech_ids.iter().map(ToString::to_string).collect(),
+        }
+    }
+}
+
+/// Página de projetos retornada pela listagem.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ProjectPageOutDTO {
+    pub items: Vec<ProjectSummaryOutDTO>,
+    pub page: u32,
+    pub per_page: u32,
+    pub total: i64,
+}
+
+impl ProjectPageOutDTO {
+    pub fn from_page(page: Page<ProjectSummary>) -> Self {
+        Self {
+            items: page
+                .items
+                .iter()
+                .map(ProjectSummaryOutDTO::from_summary)
+                .collect(),
+            page: page.page,
+            per_page: page.per_page,
+            total: page.total,
+        }
+    }
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@ pub mod dto;
 pub mod get_team;
 pub mod link_project_team;
 pub mod link_project_technology;
+pub mod list_projects;
 pub mod list_technologies;
 pub mod remove_member;
 pub mod unlink_project_team;
