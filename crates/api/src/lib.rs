@@ -25,6 +25,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(modules::health::routes())
         .merge(modules::identity::interfaces::http::identity_routes())
+        .merge(modules::catalog::interfaces::http::catalog_routes())
         .with_state(state)
 }
 
