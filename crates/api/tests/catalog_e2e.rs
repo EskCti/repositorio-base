@@ -1,0 +1,315 @@
+//! E2E HTTP do BC-01 Catalog (EP-002) contra Postgres real.
+//!
+//! Roda quando `DATABASE_URL` está definido (docker compose `postgres` / CI).
+//! Sem a variável, o teste é ignorado com mensagem clara.
+
+use axum::body::Body;
+use axum::http::{header, Method, Request, StatusCode};
+use axum::Router;
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+use api::modules::catalog::domain::ports::ProjectRepository;
+use api::modules::catalog::domain::{
+    OwnerId, Period, Project, ProjectDescription, ProjectId, ProjectName, ProjectStatus, TeamId,
+    TechId,
+};
+use api::modules::catalog::infrastructure::ProjectSqlxRepository;
+use chrono::NaiveDate;
+
+fn date(raw: &str) -> NaiveDate {
+    NaiveDate::parse_from_str(raw, "%Y-%m-%d").expect("date")
+}
+
+fn request(method: Method, uri: &str, body: Option<&Value>, token: Option<&str>) -> Request<Body> {
+    let mut builder = Request::builder().method(method).uri(uri);
+    if let Some(token) = token {
+        builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    match body {
+        Some(body) => builder
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                serde_json::to_vec(body).expect("serialize body"),
+            ))
+            .expect("request"),
+        None => builder.body(Body::empty()).expect("request"),
+    }
+}
+
+async fn send(app: &Router, request: Request<Body>) -> (StatusCode, Value) {
+    let response = app.clone().oneshot(request).await.expect("response");
+    let status = response.status();
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("collect body")
+        .to_bytes();
+    let body = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    };
+    (status, body)
+}
+
+#[tokio::test]
+async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
+    let database_url = match std::env::var("DATABASE_URL") {
+        Ok(url) => url,
+        Err(_) => {
+            eprintln!("skipping catalog e2e: DATABASE_URL not set");
+            return Ok(());
+        }
+    };
+
+    let pool = sqlx::PgPool::connect(&database_url).await?;
+    sqlx::migrate!("../../migrations").run(&pool).await?;
+    sqlx::query("DELETE FROM project_techs")
+        .execute(&pool)
+        .await?;
+    sqlx::query("DELETE FROM project_teams")
+        .execute(&pool)
+        .await?;
+    sqlx::query("DELETE FROM projects").execute(&pool).await?;
+    sqlx::query("DELETE FROM users").execute(&pool).await?;
+
+    let state = api::AppState {
+        db: pool.clone(),
+        auth: api::config::AuthConfig {
+            jwt_secret: "e2e-test-secret-value-with-32-chars".into(),
+            jwt_ttl_minutes: 60,
+        },
+    };
+    let app = api::router(state);
+
+    // --- Registra um usuário (member) e obtém token + id (owner) ---
+    let email = format!("catalog-{}@example.com", uuid::Uuid::new_v4());
+    let (status, user) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/auth/register",
+            Some(&json!({
+                "name": "Catalog Owner",
+                "email": email,
+                "password": "OwnerPass123"
+            })),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let owner_id = user["id"].as_str().expect("owner id").to_string();
+
+    let (status, login) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/auth/login",
+            Some(&json!({ "email": email, "password": "OwnerPass123" })),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let token = login["token"].as_str().expect("token").to_string();
+
+    // --- Sem token (401) ---
+    let (status, body) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/projects",
+            Some(&json!({ "name": "No Auth", "owner_id": owner_id })),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(body["errors"].as_array().is_some());
+
+    // --- Owner inválido (400 + owner not found) ---
+    let team_id = uuid::Uuid::new_v4().to_string();
+    let tech_id = uuid::Uuid::new_v4().to_string();
+    let (status, body) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/projects",
+            Some(&json!({
+                "name": "Ghost Owner",
+                "owner_id": uuid::Uuid::new_v4().to_string()
+            })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["errors"]
+        .as_array()
+        .expect("errors")
+        .iter()
+        .any(|message| message.as_str() == Some("owner not found")));
+
+    // --- Cria projeto (201) com vínculos ---
+    let (status, created) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/projects",
+            Some(&json!({
+                "name": "Atlas",
+                "description": "projeto",
+                "start": "2026-01-01",
+                "end": "2026-02-01",
+                "owner_id": owner_id,
+                "team_ids": [team_id],
+                "tech_ids": [tech_id]
+            })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["status"].as_str(), Some("Planned"));
+    assert_eq!(created["team_ids"].as_array().map(Vec::len), Some(1));
+    assert_eq!(created["tech_ids"].as_array().map(Vec::len), Some(1));
+    let project_id = created["id"].as_str().expect("project id").to_string();
+
+    // --- Edita (200) → InProgress ---
+    let (status, updated) = send(
+        &app,
+        request(
+            Method::PUT,
+            &format!("/api/projects/{project_id}"),
+            Some(&json!({ "name": "Atlas v2", "status": "in_progress" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["name"].as_str(), Some("Atlas v2"));
+    assert_eq!(updated["status"].as_str(), Some("InProgress"));
+    // Descrição omitida no PUT é preservada (não apaga silenciosamente).
+    assert_eq!(updated["description"].as_str(), Some("projeto"));
+
+    // --- Projeto inexistente (404) ---
+    let (status, _) = send(
+        &app,
+        request(
+            Method::PUT,
+            &format!("/api/projects/{}", uuid::Uuid::new_v4()),
+            Some(&json!({ "name": "Missing" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // --- Período inválido na criação (400) ---
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/projects",
+            Some(&json!({
+                "name": "Bad Period",
+                "start": "2026-02-01",
+                "end": "2026-01-01",
+                "owner_id": owner_id
+            })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // --- Arquivar em InProgress (400 — RN-001) ---
+    let (status, body) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{project_id}/archive"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["errors"].as_array().is_some());
+
+    // --- Edita para Completed (200) e arquiva (200) ---
+    let (status, _) = send(
+        &app,
+        request(
+            Method::PUT,
+            &format!("/api/projects/{project_id}"),
+            Some(&json!({ "name": "Atlas v2", "status": "completed" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, archived) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{project_id}/archive"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(archived["status"].as_str(), Some("Archived"));
+    assert!(archived["archived_at"].as_str().is_some());
+
+    // --- Arquivar novamente (400 — terminal) ---
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{project_id}/archive"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // --- Repositório sqlx: save/find/delete + vínculos (transação) ---
+    let repo = ProjectSqlxRepository::new(pool.clone());
+    let mut project = Project::create(
+        ProjectId::new_v4(),
+        ProjectName::try_new("Repo Project").unwrap(),
+        ProjectDescription::try_new("repo").unwrap(),
+        Some(Period::try_new(date("2026-01-01"), date("2026-02-01")).unwrap()),
+        OwnerId::new_v4(),
+    );
+    project.link_team(TeamId::new_v4()).unwrap();
+    project.link_technology(TechId::new_v4()).unwrap();
+    let repo_project_id = *project.id().as_uuid();
+
+    repo.save(&project).await.expect("save project");
+    assert!(repo.exists(repo_project_id).await.expect("exists"));
+    let loaded = repo
+        .find_by_id(repo_project_id)
+        .await
+        .expect("find project")
+        .expect("loaded");
+    assert_eq!(loaded.status(), ProjectStatus::Planned);
+    assert_eq!(loaded.team_ids().len(), 1);
+    assert_eq!(loaded.tech_ids().len(), 1);
+
+    repo.delete(repo_project_id).await.expect("delete project");
+    assert!(!repo
+        .exists(repo_project_id)
+        .await
+        .expect("exists after delete"));
+
+    Ok(())
+}
