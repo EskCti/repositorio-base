@@ -165,6 +165,18 @@ impl TechnologyOutDTO {
     }
 }
 
+/// Contrato de entrada para vincular uma equipe ao projeto.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct LinkTeamInDTO {
+    pub team_id: String,
+}
+
+/// Contrato de entrada para vincular uma tecnologia ao projeto.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct LinkTechnologyInDTO {
+    pub technology_id: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
