@@ -49,10 +49,10 @@
 
 ## 6. US-025 — Listagem/filtro/paginação
 
-- [ ] 6.1 Implementar `ListProjectsQuery` + `ProjectFilter` + `Page<T>` (RF-007); verificar testes de filtro
-- [ ] 6.2 Implementar leitura SQL paginada (LIMIT/OFFSET, ORDER BY estável); verificar p95 < 200ms (RNF-001)
-- [ ] 6.3 Expor `GET /api/projects?status=&team=&tech=&page=` protegido por `AuthUser`; verificar testes de router
-- [ ] 6.4 Unit + e2e de filtro/paginação; verificar `cargo test -p api`
+- [x] 6.1 Implementar `ListProjectsQuery` + `ProjectFilter` + `Page<T>` (RF-007); verificar testes de filtro
+- [x] 6.2 Implementar leitura SQL paginada (LIMIT/OFFSET, ORDER BY estável); verificar p95 < 200ms (RNF-001)
+- [x] 6.3 Expor `GET /api/projects?status=&team=&tech=&page=` protegido por `AuthUser`; verificar testes de router
+- [x] 6.4 Unit + e2e de filtro/paginação; verificar `cargo test -p api`
 
 ## 7. US-026 — Dashboard de saúde
 
