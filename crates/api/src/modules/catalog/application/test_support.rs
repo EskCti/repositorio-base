@@ -8,9 +8,10 @@ use chrono::NaiveDate;
 use shared_kernel::DomainResult;
 use uuid::Uuid;
 
-use crate::modules::catalog::domain::ports::ProjectRepository;
+use crate::modules::catalog::domain::ports::{ProjectRepository, TeamRepository};
 use crate::modules::catalog::domain::{
-    OwnerId, Period, Project, ProjectDescription, ProjectId, ProjectName,
+    Member, MemberEmail, MemberId, MemberName, MemberRole, OwnerId, Period, Project,
+    ProjectDescription, ProjectId, ProjectName, Team, TeamId, TeamName,
 };
 use crate::modules::identity::domain::ports::{UserDirectoryPort, UserSummary};
 use crate::modules::identity::domain::{Role, UserStatus};
@@ -125,6 +126,86 @@ pub fn project_repository(repository: Arc<FakeProjectRepository>) -> Arc<dyn Pro
 
 pub fn user_directory(directory: Arc<FakeUserDirectory>) -> Arc<dyn UserDirectoryPort> {
     directory
+}
+
+/// Repositório fake em memória de `Team`.
+#[derive(Clone, Default)]
+pub struct FakeTeamRepository {
+    teams: Arc<Mutex<HashMap<Uuid, Team>>>,
+}
+
+impl FakeTeamRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_team(team: Team) -> Self {
+        let repository = Self::new();
+        repository.insert(team);
+        repository
+    }
+
+    pub fn insert(&self, team: Team) {
+        self.teams
+            .lock()
+            .expect("fake team lock")
+            .insert(*team.id().as_uuid(), team);
+    }
+
+    pub fn count(&self) -> usize {
+        self.teams.lock().expect("fake team lock").len()
+    }
+
+    pub fn get(&self, id: Uuid) -> Option<Team> {
+        self.teams.lock().expect("fake team lock").get(&id).cloned()
+    }
+}
+
+#[async_trait]
+impl TeamRepository for FakeTeamRepository {
+    async fn save(&self, team: &Team) -> DomainResult<()> {
+        self.insert(team.clone());
+        Ok(())
+    }
+
+    async fn find_by_id(&self, id: Uuid) -> DomainResult<Option<Team>> {
+        Ok(self.get(id))
+    }
+
+    async fn delete(&self, id: Uuid) -> DomainResult<()> {
+        self.teams.lock().expect("fake team lock").remove(&id);
+        Ok(())
+    }
+
+    async fn exists(&self, id: Uuid) -> DomainResult<bool> {
+        Ok(self.teams.lock().expect("fake team lock").contains_key(&id))
+    }
+}
+
+pub fn team_repository(repository: Arc<FakeTeamRepository>) -> Arc<dyn TeamRepository> {
+    repository
+}
+
+/// Equipe de exemplo sem membros.
+pub fn sample_team() -> Team {
+    Team::create(
+        TeamId::new_v4(),
+        TeamName::try_new("Sample Team").expect("valid team name"),
+    )
+}
+
+/// Equipe de exemplo com um membro; retorna também o id do membro.
+pub fn sample_team_with_member() -> (Team, Uuid) {
+    let mut team = sample_team();
+    let member = Member::create(
+        MemberId::new_v4(),
+        MemberName::try_new("Ana").expect("valid member name"),
+        MemberEmail::try_new("ana@example.com").expect("valid member email"),
+        MemberRole::Developer,
+    );
+    let member_id = *member.id().as_uuid();
+    team.add_member(member).expect("member added");
+    (team, member_id)
 }
 
 /// Projeto de exemplo no estado `Planned`.

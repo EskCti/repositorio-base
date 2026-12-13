@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::modules::catalog::domain::Project;
+use crate::modules::catalog::domain::{Member, Project, Team};
 
 /// Contrato de entrada da criação de projeto.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -69,11 +69,82 @@ impl ProjectOutDTO {
     }
 }
 
+/// Contrato de entrada de um membro da equipe.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct MemberInDTO {
+    pub name: String,
+    pub email: String,
+    pub role: String,
+}
+
+/// Contrato de entrada da criação de equipe.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct TeamInDTO {
+    pub name: String,
+    #[serde(default)]
+    pub members: Vec<MemberInDTO>,
+}
+
+/// Contrato de entrada da edição de equipe (renomear).
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct TeamUpdateInDTO {
+    pub name: String,
+}
+
+/// Contrato de entrada da troca de papel de um membro.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct MemberRoleInDTO {
+    pub role: String,
+}
+
+/// Membro exposto pela API.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct MemberOutDTO {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+    pub role: String,
+}
+
+/// Equipe exposta pela API.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct TeamOutDTO {
+    pub id: String,
+    pub name: String,
+    pub members: Vec<MemberOutDTO>,
+}
+
+impl MemberOutDTO {
+    pub fn from_member(member: &Member) -> Self {
+        Self {
+            id: member.id().to_string(),
+            name: member.name().as_str().to_string(),
+            email: member.email().as_str().to_string(),
+            role: member.role().as_str().to_string(),
+        }
+    }
+}
+
+impl TeamOutDTO {
+    pub fn from_team(team: &Team) -> Self {
+        Self {
+            id: team.id().to_string(),
+            name: team.name().as_str().to_string(),
+            members: team
+                .members()
+                .iter()
+                .map(MemberOutDTO::from_member)
+                .collect(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::modules::catalog::domain::{
-        OwnerId, Period, ProjectDescription, ProjectId, ProjectName,
+        Member, MemberEmail, MemberId, MemberName, MemberRole, OwnerId, Period, ProjectDescription,
+        ProjectId, ProjectName, Team, TeamId, TeamName,
     };
     use chrono::NaiveDate;
 
@@ -112,9 +183,32 @@ mod tests {
         assert!(create.team_ids.is_empty());
         assert!(create.tech_ids.is_empty());
         assert!(create.description.is_none());
-
         let update: ProjectUpdateInDTO = serde_json::from_str(r#"{"name":"Atlas"}"#).unwrap();
         assert!(update.status.is_none());
         assert!(update.owner_id.is_none());
+    }
+
+    #[test]
+    fn team_out_dto_maps_members() {
+        let member = Member::create(
+            MemberId::new_v4(),
+            MemberName::try_new("Ana").unwrap(),
+            MemberEmail::try_new("ana@example.com").unwrap(),
+            MemberRole::Leader,
+        );
+        let mut team = Team::create(TeamId::new_v4(), TeamName::try_new("Core").unwrap());
+        team.add_member(member).unwrap();
+
+        let out = TeamOutDTO::from_team(&team);
+        assert_eq!(out.name, "Core");
+        assert_eq!(out.members.len(), 1);
+        assert_eq!(out.members[0].email, "ana@example.com");
+        assert_eq!(out.members[0].role, "Leader");
+    }
+
+    #[test]
+    fn team_in_dto_defaults_members() {
+        let dto: TeamInDTO = serde_json::from_str(r#"{"name":"Core"}"#).unwrap();
+        assert!(dto.members.is_empty());
     }
 }
