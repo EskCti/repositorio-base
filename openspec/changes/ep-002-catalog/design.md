@@ -43,7 +43,8 @@ Ver `proposal.md` — Why. O EP-001 entregou `modules/identity` com o padrão de
 
 - **Migrations**: `0003_catalog_projects.sql` (projects, project_teams, project_techs), `0004_catalog_teams.sql` (teams, members), `0005_catalog_technologies.sql` (technologies). *Alternativa:* uma única migration gigante — rejeitada para granularidade por aggregate.
 
-- **Erros HTTP**: reutilizar o padrão `ApiError` do Identity mapeando `DomainErrors` → `{ "errors": [...] }` com status 400/404/409.
+- **Semântica do Update (PUT parcial-safe)**: `name` é obrigatório; `description`, período, `owner` e `status` são **preservados quando omitidos** (descrição vazia explícita limpa o campo). Evita apagar dados por payload parcial. `status → Archived` só via `archive()`.
+- **Erros HTTP**: reutilizar o padrão `ApiError` do Identity mapeando `DomainErrors` → `{ "errors": [...] }`; "project not found" → 404, validação → 400; rejeições de `Json`/`Path` também viram 400 com o mesmo formato.
 
 - **Faseamento inside-out**: US-020 (VOs + testes) → US-021..US-023 (aggregates/use cases/adapters por aggregate) → US-024 (vínculos) → US-025/026 (queries) → US-027 (web) → fechamento.
 
