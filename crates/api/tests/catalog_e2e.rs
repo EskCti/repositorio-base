@@ -734,5 +734,210 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
+    // --- Listagem/filtro/paginação ---
+    let create_project = |name: &str| json!({ "name": name, "owner_id": owner_id });
+    let (status, alpha) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/projects",
+            Some(&create_project("Filter Alpha")),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let alpha_id = alpha["id"].as_str().expect("alpha id").to_string();
+
+    let (status, beta) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/projects",
+            Some(&create_project("Filter Beta")),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let beta_id = beta["id"].as_str().expect("beta id").to_string();
+
+    let (status, gamma) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/projects",
+            Some(&create_project("Filter Gamma")),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let gamma_id = gamma["id"].as_str().expect("gamma id").to_string();
+
+    for (id, name) in [(&beta_id, "Filter Beta"), (&gamma_id, "Filter Gamma")] {
+        let (status, _) = send(
+            &app,
+            request(
+                Method::PUT,
+                &format!("/api/projects/{id}"),
+                Some(&json!({ "name": name, "status": "in_progress" })),
+                Some(&token),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    // Filtro por status.
+    let (status, page) = send(
+        &app,
+        request(
+            Method::GET,
+            "/api/projects?status=InProgress&per_page=100",
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let names: Vec<&str> = page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter_map(|item| item["name"].as_str())
+        .collect();
+    assert!(names.contains(&"Filter Beta"));
+    assert!(!names.contains(&"Filter Alpha"));
+
+    // Filtro por equipe.
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{alpha_id}/teams"),
+            Some(&json!({ "team_id": team_id })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, page) = send(
+        &app,
+        request(
+            Method::GET,
+            &format!("/api/projects?team={team_id}&per_page=100"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .any(|item| item["id"] == alpha_id));
+
+    // Filtro por tecnologia.
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{gamma_id}/techs"),
+            Some(&json!({ "technology_id": tech_id })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, page) = send(
+        &app,
+        request(
+            Method::GET,
+            &format!("/api/projects?tech={tech_id}&per_page=100"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .any(|item| item["id"] == gamma_id));
+
+    // Paginação estável: páginas não se sobrepõem e a ordem é determinística.
+    let ids_of = |page: &Value| -> Vec<String> {
+        page["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["id"].as_str().expect("item id").to_string())
+            .collect()
+    };
+
+    let (status, page1) = send(
+        &app,
+        request(
+            Method::GET,
+            "/api/projects?page=1&per_page=2",
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page1["page"].as_u64(), Some(1));
+    assert_eq!(page1["per_page"].as_u64(), Some(2));
+    assert!(page1["total"].as_i64().is_some_and(|total| total >= 4));
+    let page1_ids = ids_of(&page1);
+    assert_eq!(page1_ids.len(), 2);
+
+    let (status, page2) = send(
+        &app,
+        request(
+            Method::GET,
+            "/api/projects?page=2&per_page=2",
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page2["page"].as_u64(), Some(2));
+    let page2_ids = ids_of(&page2);
+    assert_eq!(page2_ids.len(), 2);
+    for id in &page2_ids {
+        assert!(!page1_ids.contains(id), "pages must not overlap");
+    }
+
+    let (status, page1_again) = send(
+        &app,
+        request(
+            Method::GET,
+            "/api/projects?page=1&per_page=2",
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page1_ids, ids_of(&page1_again));
+
+    // Filtro inválido → 400.
+    let (status, _) = send(
+        &app,
+        request(
+            Method::GET,
+            "/api/projects?status=unknown",
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
     Ok(())
 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use axum::extract::rejection::{JsonRejection, PathRejection};
-use axum::extract::{Path, State};
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use shared_kernel::DomainErrors;
@@ -14,12 +14,14 @@ use crate::modules::catalog::application::create_project::CreateProjectUseCase;
 use crate::modules::catalog::application::create_team::CreateTeamUseCase;
 use crate::modules::catalog::application::create_technology::CreateTechnologyUseCase;
 use crate::modules::catalog::application::dto::{
-    LinkTeamInDTO, LinkTechnologyInDTO, MemberInDTO, MemberRoleInDTO, ProjectInDTO, ProjectOutDTO,
-    ProjectUpdateInDTO, TeamInDTO, TeamOutDTO, TeamUpdateInDTO, TechnologyInDTO, TechnologyOutDTO,
+    LinkTeamInDTO, LinkTechnologyInDTO, ListProjectsParams, MemberInDTO, MemberRoleInDTO,
+    ProjectInDTO, ProjectOutDTO, ProjectPageOutDTO, ProjectUpdateInDTO, TeamInDTO, TeamOutDTO,
+    TeamUpdateInDTO, TechnologyInDTO, TechnologyOutDTO,
 };
 use crate::modules::catalog::application::get_team::GetTeamUseCase;
 use crate::modules::catalog::application::link_project_team::LinkProjectTeamUseCase;
 use crate::modules::catalog::application::link_project_technology::LinkProjectTechnologyUseCase;
+use crate::modules::catalog::application::list_projects::ListProjectsQuery;
 use crate::modules::catalog::application::list_technologies::ListTechnologiesUseCase;
 use crate::modules::catalog::application::remove_member::RemoveMemberUseCase;
 use crate::modules::catalog::application::unlink_project_team::UnlinkProjectTeamUseCase;
@@ -31,11 +33,11 @@ use crate::modules::catalog::application::{
     is_technology_not_found,
 };
 use crate::modules::catalog::domain::ports::{
-    ProjectRepository, TeamRepository, TechnologyRepository,
+    ProjectReadRepository, ProjectRepository, TeamRepository, TechnologyRepository,
 };
 use crate::modules::catalog::domain::{TeamId, TechId};
 use crate::modules::catalog::infrastructure::{
-    ProjectSqlxRepository, TeamSqlxRepository, TechnologySqlxRepository,
+    ProjectReadSqlxRepository, ProjectSqlxRepository, TeamSqlxRepository, TechnologySqlxRepository,
 };
 use crate::modules::identity::domain::ports::UserDirectoryPort;
 use crate::modules::identity::infrastructure::SqlxUserDirectoryAdapter;
@@ -541,4 +543,39 @@ pub async fn unlink_project_technology(
         .await
         .map_err(map_link_error)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Lista projetos com filtros por status/equipe/tecnologia e paginação (RF-007).
+#[utoipa::path(
+    tag = "catalog",
+    get,
+    path = "/api/projects",
+    params(
+        ("status", Query, description = "Status do projeto"),
+        ("team", Query, description = "ID da equipe"),
+        ("tech", Query, description = "ID da tecnologia"),
+        ("page", Query, description = "Página (>= 1)"),
+        ("per_page", Query, description = "Itens por página (1..100)"),
+    ),
+    responses(
+        (status = 200, description = "Página de projetos", body = ProjectPageOutDTO),
+        (status = 400, description = "Filtro inválido", body = ErrorResponse),
+        (status = 401, description = "Não autenticado", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_projects(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    query: Result<Query<ListProjectsParams>, QueryRejection>,
+) -> Result<Json<ProjectPageOutDTO>, ApiError> {
+    let Query(params) =
+        query.map_err(|rejection| ApiError::BadRequest(vec![rejection.body_text()]))?;
+    let read: Arc<dyn ProjectReadRepository> =
+        Arc::new(ProjectReadSqlxRepository::new(state.db.clone()));
+    let output = ListProjectsQuery::new(read)
+        .execute(params)
+        .await
+        .map_err(map_projects_error)?;
+    Ok(Json(output))
 }
