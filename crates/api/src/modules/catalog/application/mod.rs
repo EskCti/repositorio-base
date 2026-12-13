@@ -1,9 +1,15 @@
 //! Camada de aplicação do BC-01 Catalog (use cases, DTOs e queries).
 
+pub mod add_member;
 pub mod archive_project;
+pub mod change_member_role;
 pub mod create_project;
+pub mod create_team;
 pub mod dto;
+pub mod get_team;
+pub mod remove_member;
 pub mod update_project;
+pub mod update_team;
 
 #[cfg(test)]
 pub mod test_support;
@@ -13,7 +19,10 @@ use std::collections::BTreeSet;
 use chrono::NaiveDate;
 use shared_kernel::{DomainErrors, DomainResult};
 
-use crate::modules::catalog::domain::{Period, TeamId, TechId};
+use crate::modules::catalog::application::dto::MemberInDTO;
+use crate::modules::catalog::domain::{
+    Member, MemberEmail, MemberId, MemberName, MemberRole, Period, TeamId, TechId,
+};
 
 /// Acumula um resultado de VO, estendendo a lista completa de erros (RN-008).
 pub(crate) fn accumulate<T>(result: DomainResult<T>, errors: &mut DomainErrors) -> Option<T> {
@@ -42,6 +51,42 @@ pub(crate) fn is_project_not_found(errors: &DomainErrors) -> bool {
 
 pub(crate) fn owner_not_found() -> DomainErrors {
     DomainErrors::single("owner not found")
+}
+
+pub(crate) const TEAM_NOT_FOUND: &str = "team not found";
+
+pub(crate) fn team_not_found() -> DomainErrors {
+    DomainErrors::single(TEAM_NOT_FOUND)
+}
+
+pub(crate) fn is_team_not_found(errors: &DomainErrors) -> bool {
+    errors
+        .as_slice()
+        .iter()
+        .any(|error| error.message() == TEAM_NOT_FOUND)
+}
+
+pub(crate) fn is_member_not_found(errors: &DomainErrors) -> bool {
+    errors
+        .as_slice()
+        .iter()
+        .any(|error| error.message() == "member not found")
+}
+
+/// Constrói um `Member` a partir do DTO acumulando erros de VO (RN-008/RN-009).
+pub(crate) fn parse_member(input: &MemberInDTO) -> DomainResult<Member> {
+    let mut errors = DomainErrors::new();
+
+    let name = accumulate(MemberName::try_new(&input.name), &mut errors);
+    let email = accumulate(MemberEmail::try_new(&input.email), &mut errors);
+    let role = accumulate(MemberRole::parse(&input.role), &mut errors);
+
+    match (name, email, role) {
+        (Some(name), Some(email), Some(role)) => {
+            Ok(Member::create(MemberId::new_v4(), name, email, role))
+        }
+        _ => Err(errors),
+    }
 }
 
 fn parse_date(raw: &str, field: &str) -> DomainResult<NaiveDate> {

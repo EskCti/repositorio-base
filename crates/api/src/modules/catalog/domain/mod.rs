@@ -2,12 +2,14 @@
 
 mod events;
 mod project;
+mod team;
 
 pub mod ports;
 pub mod value_objects;
 
 pub use events::{ProjectArchived, ProjectStatusChanged};
 pub use project::Project;
+pub use team::{Member, Team};
 pub use value_objects::{
     MemberEmail, MemberId, MemberName, MemberRole, OwnerId, Period, ProjectDescription, ProjectId,
     ProjectName, ProjectStatus, TeamId, TeamName, TechCategory, TechId, TechTag,
