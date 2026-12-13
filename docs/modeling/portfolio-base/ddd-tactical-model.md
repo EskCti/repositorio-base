@@ -88,7 +88,7 @@ Sumário:
 
 | Evento | Quando | Reação cross-context | Publicado? |
 |---|---|---|---|
-| `ProjectArchived { project_id, archived_at }` | `Project::archive()` bem-sucedido | BC-02 Showcase pode sinalizar/ocultar `ProjectRef` arquivado | **Sim** (fila in-process; broker só no R2) |
+| `ProjectArchived { project_id, archived_at }` | `Project::archive()` bem-sucedido | BC-02 Showcase pode sinalizar/ocultar `ProjectRef` arquivado | **Struct no MVP** (sem bus; publicação/fila in-process no R2 — DEC-017) |
 | `ProjectStatusChanged { project_id, from, to }` | mudança de status | dashboard/Showcase podem reagir | Opcional (in-process) |
 
 > Eventos internos (ex.: `ProjectRenamed`) **não** são publicados. Sem reação cross-context clara → não modelar como evento (guardrail da skill).

@@ -246,6 +246,24 @@ portfolio-base/                     (workspace Cargo)
 - **Impactos:** índice único em `technologies.tag`; `Project` referencia `TechId`.
 - **Ações decorrentes:** migration com unique index; teste de duplicata.
 
+### DEC-017 — Eventos de domínio no MVP do Catalog como structs (sem bus)
+- **ID:** DEC-017 · **Data:** 2026-12-13 · **Tema:** Eventos de domínio
+- **Contexto:** o modelo tático (§1.5) previa `ProjectArchived` publicado em fila in-process, mas o Identity (EP-001) só modela eventos como structs, sem bus/publicador, e o broker só entra no R2.
+- **Decisão:** no MVP, `ProjectArchived`/`ProjectStatusChanged` são **structs em `catalog/domain/events.rs`**, sem bus nem publicação; o use case constrói o evento mas não o despacha. A publicação (in-process ou broker) fica para o R2.
+- **Motivação:** evitar infraestrutura de eventos sem consumidor cross-context no MVP; manter coerência com o Identity.
+- **Participantes/Aprovadores:** dono.
+- **Impactos:** `§1.5` do tático passa a "struct apenas no MVP"; nenhuma dependência de mensageria.
+- **Ações decorrentes:** testes de construção do evento; reavaliar bus quando EP-003/R2 precisar reagir.
+
+### DEC-018 — Autorização dos endpoints de Catalog
+- **ID:** DEC-018 · **Data:** 2026-12-13 · **Tema:** Segurança/API
+- **Contexto:** RF-011 (RBAC) cobre usuários/roles, mas não diz como proteger as rotas do Catalog (criar/editar/arquivar/listar).
+- **Decisão:** todos os endpoints de Catalog exigem Bearer JWT (extractor `AuthUser`); usuários autenticados `admin` **ou** `member` podem criar/editar/arquivar/vincular. Não há escopo por dono individual no MVP; sem token → 401.
+- **Motivação:** fecha a lacuna de autorização de forma simples e consistente com o extractor já existente no Identity.
+- **Participantes/Aprovadores:** dono.
+- **Impactos:** handlers do Catalog recebem `AuthUser`; testes de 401 sem token.
+- **Ações decorrentes:** aplicar extractor em todos os controllers; E2E de acesso não autenticado.
+
 ---
 
 ## 6. Dúvidas e Pendências (T07)
