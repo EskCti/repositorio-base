@@ -9,8 +9,8 @@ use shared_kernel::DomainResult;
 use uuid::Uuid;
 
 use crate::modules::catalog::domain::ports::{
-    Page, ProjectFilter, ProjectReadRepository, ProjectRepository, ProjectSummary, TeamRepository,
-    TechnologyRepository,
+    HealthDashboard, HealthReadRepository, Page, ProjectFilter, ProjectReadRepository,
+    ProjectRepository, ProjectSummary, TeamRepository, TechnologyRepository,
 };
 use crate::modules::catalog::domain::{
     Member, MemberEmail, MemberId, MemberName, MemberRole, OwnerId, Period, Project,
@@ -130,6 +130,35 @@ pub fn project_repository(repository: Arc<FakeProjectRepository>) -> Arc<dyn Pro
 
 pub fn user_directory(directory: Arc<FakeUserDirectory>) -> Arc<dyn UserDirectoryPort> {
     directory
+}
+
+/// Repositório fake do dashboard de saúde.
+#[derive(Clone, Default)]
+pub struct FakeHealthReadRepository {
+    dashboard: HealthDashboard,
+}
+
+impl FakeHealthReadRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_dashboard(dashboard: HealthDashboard) -> Self {
+        Self { dashboard }
+    }
+}
+
+#[async_trait]
+impl HealthReadRepository for FakeHealthReadRepository {
+    async fn dashboard(&self) -> DomainResult<HealthDashboard> {
+        Ok(self.dashboard.clone())
+    }
+}
+
+pub fn health_read_repository(
+    repository: Arc<FakeHealthReadRepository>,
+) -> Arc<dyn HealthReadRepository> {
+    repository
 }
 
 /// Repositório fake de leitura de projetos (paginado, ignora filtros).

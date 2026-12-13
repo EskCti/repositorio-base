@@ -87,3 +87,39 @@ pub trait ProjectReadRepository: Send + Sync {
         per_page: u32,
     ) -> DomainResult<Page<ProjectSummary>>;
 }
+
+/// Total de projetos por status (RF-008).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusTotal {
+    pub status: ProjectStatus,
+    pub total: i64,
+}
+
+/// Total de projetos por equipe (RF-008).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamTotal {
+    pub team_id: Uuid,
+    pub total: i64,
+}
+
+/// Total de projetos por tecnologia (RF-008).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TechnologyTotal {
+    pub tech_id: Uuid,
+    pub total: i64,
+}
+
+/// Agregações do dashboard de saúde do portfólio.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HealthDashboard {
+    pub total_projects: i64,
+    pub by_status: Vec<StatusTotal>,
+    pub by_team: Vec<TeamTotal>,
+    pub by_technology: Vec<TechnologyTotal>,
+}
+
+/// Porta de leitura das agregações do dashboard (RF-008).
+#[async_trait]
+pub trait HealthReadRepository: Send + Sync {
+    async fn dashboard(&self) -> DomainResult<HealthDashboard>;
+}
