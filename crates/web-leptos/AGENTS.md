@@ -6,11 +6,13 @@ nunca chama o domínio in-process.
 
 ## Estado atual
 Bootstrap + **shell admin** (sidebar colapsável, topbar, rodapé) com Tailwind v4:
-- Rotas: `/` (Dashboard), `/examples`, e placeholders `/projects`, `/teams`,
-  `/technologies`, `/showcase` (Catalog/Showcase entram em EP-002/EP-003).
+- **EP-002 Catalog (US-027)**: `/` (dashboard de saúde), `/projects`, `/projects/new`,
+  `/projects/:id`(e `/edit`), `/teams`, `/teams/new`, `/teams/:id/edit`, `/technologies`
+  em `features/catalog` (server fns + `ApiResponse`, erros `{errors:[...]}`).
 - **EP-001 Identity (US-014)**: `/login`, `/logout`, `/users`, `/users/new`,
   `/users/:id/role`, `/profile`, `/profile/password` em `features/identity`
   (session em `localStorage`, guards de rota/RBAC no cliente, erros `{errors:[...]}`).
+- `/examples` e `/showcase` (placeholder; Showcase entra no EP-003).
 - Config: `API_BASE_URL` (default `http://localhost:4000`) em `shared/config.rs`.
 
 ## Stack e versões
@@ -26,7 +28,8 @@ src/
 ├── layouts/         # admin_shell
 ├── pages/           # dashboard, examples, placeholder
 ├── features/
-│   └── identity/    # EP-001: domain/application/infrastructure/presentation
+│   ├── identity/    # EP-001: domain/application/infrastructure/presentation
+│   └── catalog/     # EP-002: domain/application/infrastructure/presentation
 └── shared/          # config (API_BASE_URL), shell_navigation
 style/main.css       # Tailwind v4 (input)
 ```

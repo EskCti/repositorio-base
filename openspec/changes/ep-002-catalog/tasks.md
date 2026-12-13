@@ -71,7 +71,7 @@
 
 ## 9. Fechamento EP-002
 
-- [ ] 9.1 Garantir cobertura ≥95% em domain+application do catalog; verificar `cargo llvm-cov -p api --summary-only --fail-under-lines 95`
-- [ ] 9.2 CI verde (fmt/clippy/test/coverage/e2e); verificar `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
-- [ ] 9.3 Rodar `bash scripts/check-memory-rs.sh` sem findings críticos; verificar saída
-- [ ] 9.4 Atualizar `AGENTS.md` (raiz e `crates/api`) com estado do EP-002; verificar diff revisado
+- [x] 9.1 Garantir cobertura ≥95% em domain+application do catalog; verificar `cargo llvm-cov -p api --summary-only --fail-under-lines 95`
+- [x] 9.2 CI verde (fmt/clippy/test/coverage/e2e); verificar `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
+- [x] 9.3 Rodar `bash scripts/check-memory-rs.sh` sem findings críticos; verificar saída
+- [x] 9.4 Atualizar `AGENTS.md` (raiz e `crates/api`) com estado do EP-002; verificar diff revisado

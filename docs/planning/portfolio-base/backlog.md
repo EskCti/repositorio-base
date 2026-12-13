@@ -305,7 +305,7 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 **Módulo**: `crates/api/src/modules/catalog`
 **OpenSpec**: `ep-002-catalog`
 
-**Status (2026-12-13)**: 🟡 **Planejamento concluído (OpenSpec)** — change `ep-002-catalog` válida (proposal/specs/design/tasks). Decisões de implementação: auth obrigatória com `admin`+`member` escrevendo (DEC-018), `UserDirectoryPort` no módulo Identity (DEC-013), eventos como struct sem bus (DEC-017). Implementação inicia pela US-020 (VOs + testes).
+**Status (2026-12-13)**: ✅ **Implementado (backend + web)** — US-020..US-027 concluídas; OpenSpec `ep-002-catalog` 51/51 (validate --strict OK); cobertura domain+application no gate de CI 97,56%; memory-check (LeakSanitizer) PASS. Próximo: EP-003 Showcase.
 
 ### US-020: VOs do Catalog
 > Como desenvolvedor, quero os VOs do Catalog, para validar entradas antes de persistir.

@@ -10,8 +10,13 @@ Bootstrap pronto: `AppState { db: PgPool, auth: AuthConfig }`, router raiz, `GET
 **EP-001 Identity (backend)** implementado em `modules/identity` (domain/application/infrastructure/
 interfaces): VOs + `User`, `RbacPolicy`, portas `UserRepository`/`PasswordHasher`/`TokenIssuer`,
 adapters Argon2/JWT HS256, endpoints `/api/auth/*`, `/api/me*`, `/api/users*` e migration
-`0002_identity_users.sql`. Catalog/Showcase entram em EP-002/EP-003; a web admin (US-014) está
-em `crates/web-leptos/src/features/identity`.
+`0002_identity_users.sql`.
+**EP-002 Catalog (backend)** implementado em `modules/catalog` (domain/application/infrastructure/
+interfaces): aggregates `Project`/`Team`/`Technology`, VOs, portas de escrita/leitura, adapters sqlx
+e endpoints `/api/projects*`, `/api/teams*`, `/api/technologies*`, `/api/health-dashboard` (Bearer via
+`AuthUser`, DEC-018), com migrations `0003_catalog_projects`, `0004_catalog_teams` e
+`0005_catalog_technologies`. A validação de owner usa o `UserDirectoryPort` publicado pelo Identity
+(DEC-013). Showcase entra no EP-003; a web admin está em `crates/web-leptos/src/features/{identity,catalog}`.
 
 ## Stack e versões
 Rust 2021 · Axum 0.8 · Tokio · sqlx 0.8 (Postgres, runtime-tokio, migrate) · tracing ·
@@ -25,11 +30,16 @@ src/
 ├── config.rs          # Settings::from_env (DATABASE_URL, JWT_SECRET, JWT_TTL_MINUTES) + AuthConfig
 └── modules/
     ├── health/        # GET /health
-    └── identity/      # EP-001 (BC-03)
-        ├── domain/        # value_objects, User, ports (repo/hasher/token), rbac, events
-        ├── application/   # DTOs, use cases, queries, fakes de teste
-        ├── infrastructure/# UserSqlxRepository, Argon2Hasher, JwtTokenIssuer
-        └── interfaces/http# routes, handlers, AuthUser (extractor), ApiError
+    ├── identity/      # EP-001 (BC-03)
+    │   ├── domain/        # value_objects, User, ports (repo/hasher/token/directory), rbac, events
+    │   ├── application/   # DTOs, use cases, queries, fakes de teste
+    │   ├── infrastructure/# UserSqlxRepository, Argon2Hasher, JwtTokenIssuer, SqlxUserDirectoryAdapter
+    │   └── interfaces/http# routes, handlers, AuthUser (extractor), ApiError
+    └── catalog/       # EP-002 (BC-01)
+        ├── domain/        # Project/Team/Technology, VOs, ports, events
+        ├── application/   # DTOs, use cases, queries (list/dashboard), fakes
+        ├── infrastructure/# repos sqlx (project/team/technology + read models)
+        └── interfaces/http# routes, handlers, utoipa
 ```
 
 ## Comandos
