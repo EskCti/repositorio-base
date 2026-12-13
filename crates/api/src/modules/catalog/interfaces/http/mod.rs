@@ -28,4 +28,8 @@ pub fn catalog_routes() -> Router<AppState> {
             "/api/teams/{id}/members/{member_id}/role",
             put(handlers::change_member_role),
         )
+        .route(
+            "/api/technologies",
+            get(handlers::list_technologies).post(handlers::create_technology),
+        )
 }
