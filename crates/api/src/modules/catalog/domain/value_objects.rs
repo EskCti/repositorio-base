@@ -8,7 +8,7 @@ use uuid::Uuid;
 // ---------------------------------------------------------------------------
 
 /// Identidade de `Project` — wrapper tipado sobre `Uuid`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProjectId(Uuid);
 
 impl ProjectId {
@@ -116,7 +116,7 @@ impl ProjectDescription {
 impl ValueObject for ProjectDescription {}
 
 /// Dono do projeto: referência não vazia a um usuário do Identity (RN-002).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct OwnerId(Uuid);
 
 impl OwnerId {
@@ -189,7 +189,7 @@ impl Period {
 impl ValueObject for Period {}
 
 /// Status do ciclo de vida do projeto (RN-001/DEC-011).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ProjectStatus {
     Planned,
     InProgress,
@@ -257,7 +257,7 @@ impl<'de> Deserialize<'de> for ProjectStatus {
 // ---------------------------------------------------------------------------
 
 /// Identidade de `Team` — wrapper tipado sobre `Uuid`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TeamId(Uuid);
 
 impl TeamId {
@@ -335,7 +335,7 @@ impl TeamName {
 impl ValueObject for TeamName {}
 
 /// Identidade de `Member` (entidade interna de `Team`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct MemberId(Uuid);
 
 impl MemberId {
@@ -519,7 +519,7 @@ impl<'de> Deserialize<'de> for MemberRole {
 // ---------------------------------------------------------------------------
 
 /// Identidade de `Technology` — wrapper tipado sobre `Uuid`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TechId(Uuid);
 
 impl TechId {
