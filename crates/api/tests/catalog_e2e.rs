@@ -74,6 +74,9 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
         .execute(&pool)
         .await?;
     sqlx::query("DELETE FROM projects").execute(&pool).await?;
+    sqlx::query("DELETE FROM technologies")
+        .execute(&pool)
+        .await?;
     sqlx::query("DELETE FROM members").execute(&pool).await?;
     sqlx::query("DELETE FROM teams").execute(&pool).await?;
     sqlx::query("DELETE FROM users").execute(&pool).await?;
@@ -491,6 +494,89 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // --- Tecnologias: 401, criar, duplicado (case/space), listar ---
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/technologies",
+            Some(&json!({ "tag": "NoAuth" })),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, _) = send(&app, request(Method::GET, "/api/technologies", None, None)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, technology) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/technologies",
+            Some(&json!({ "tag": "  Rust ", "category": "language" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(technology["tag"].as_str(), Some("rust"));
+    assert_eq!(technology["category"].as_str(), Some("Language"));
+
+    let (status, body) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/technologies",
+            Some(&json!({ "tag": "RUST" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["errors"]
+        .as_array()
+        .expect("errors")
+        .iter()
+        .any(|message| message.as_str() == Some("technology already exists")));
+
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/technologies",
+            Some(&json!({ "tag": "   " })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/technologies",
+            Some(&json!({ "tag": "kafka", "category": "scripting" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, list) = send(
+        &app,
+        request(Method::GET, "/api/technologies", None, Some(&token)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(list
+        .as_array()
+        .expect("list")
+        .iter()
+        .any(|technology| technology["tag"] == "rust"));
 
     Ok(())
 }

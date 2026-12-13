@@ -12,19 +12,25 @@ use crate::modules::catalog::application::archive_project::ArchiveProjectUseCase
 use crate::modules::catalog::application::change_member_role::ChangeMemberRoleUseCase;
 use crate::modules::catalog::application::create_project::CreateProjectUseCase;
 use crate::modules::catalog::application::create_team::CreateTeamUseCase;
+use crate::modules::catalog::application::create_technology::CreateTechnologyUseCase;
 use crate::modules::catalog::application::dto::{
     MemberInDTO, MemberRoleInDTO, ProjectInDTO, ProjectOutDTO, ProjectUpdateInDTO, TeamInDTO,
-    TeamOutDTO, TeamUpdateInDTO,
+    TeamOutDTO, TeamUpdateInDTO, TechnologyInDTO, TechnologyOutDTO,
 };
 use crate::modules::catalog::application::get_team::GetTeamUseCase;
+use crate::modules::catalog::application::list_technologies::ListTechnologiesUseCase;
 use crate::modules::catalog::application::remove_member::RemoveMemberUseCase;
 use crate::modules::catalog::application::update_project::UpdateProjectUseCase;
 use crate::modules::catalog::application::update_team::UpdateTeamUseCase;
 use crate::modules::catalog::application::{
-    is_member_not_found, is_project_not_found, is_team_not_found,
+    is_database_error, is_member_not_found, is_project_not_found, is_team_not_found,
 };
-use crate::modules::catalog::domain::ports::{ProjectRepository, TeamRepository};
-use crate::modules::catalog::infrastructure::{ProjectSqlxRepository, TeamSqlxRepository};
+use crate::modules::catalog::domain::ports::{
+    ProjectRepository, TeamRepository, TechnologyRepository,
+};
+use crate::modules::catalog::infrastructure::{
+    ProjectSqlxRepository, TeamSqlxRepository, TechnologySqlxRepository,
+};
 use crate::modules::identity::domain::ports::UserDirectoryPort;
 use crate::modules::identity::infrastructure::SqlxUserDirectoryAdapter;
 use crate::modules::identity::interfaces::http::auth_extractor::AuthUser;
@@ -41,6 +47,9 @@ fn dependencies(state: &AppState) -> (Arc<dyn ProjectRepository>, Arc<dyn UserDi
 
 /// Mapeia "project not found" para 404 e o restante para 400 (RN-008).
 fn map_projects_error(errors: DomainErrors) -> ApiError {
+    if is_database_error(&errors) {
+        return ApiError::Internal;
+    }
     if is_project_not_found(&errors) {
         ApiError::NotFound(errors.iter().map(|e| e.message().to_string()).collect())
     } else {
@@ -58,6 +67,9 @@ fn map_path_rejection() -> ApiError {
 
 /// Mapeia "team/member not found" para 404 e o restante para 400.
 fn map_teams_error(errors: DomainErrors) -> ApiError {
+    if is_database_error(&errors) {
+        return ApiError::Internal;
+    }
     if is_team_not_found(&errors) || is_member_not_found(&errors) {
         ApiError::NotFound(errors.iter().map(|e| e.message().to_string()).collect())
     } else {
@@ -327,5 +339,57 @@ pub async fn change_member_role(
         .execute(team_id, member_id, input)
         .await
         .map_err(map_teams_error)?;
+    Ok(Json(output))
+}
+
+fn technology_repository(state: &AppState) -> Arc<dyn TechnologyRepository> {
+    Arc::new(TechnologySqlxRepository::new(state.db.clone()))
+}
+
+/// Cria uma tecnologia normalizada (unicidade global — DEC-016).
+#[utoipa::path(
+    tag = "catalog",
+    post,
+    path = "/api/technologies",
+    request_body = TechnologyInDTO,
+    responses(
+        (status = 201, description = "Tecnologia criada", body = TechnologyOutDTO),
+        (status = 400, description = "Erro de validação/duplicidade", body = ErrorResponse),
+        (status = 401, description = "Não autenticado", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn create_technology(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    body: Result<Json<TechnologyInDTO>, JsonRejection>,
+) -> Result<(StatusCode, Json<TechnologyOutDTO>), ApiError> {
+    let Json(input) = body.map_err(map_json_rejection)?;
+    let output = CreateTechnologyUseCase::new(technology_repository(&state))
+        .execute(input)
+        .await
+        .map_err(map_projects_error)?;
+    Ok((StatusCode::CREATED, Json(output)))
+}
+
+/// Lista o catálogo global de tecnologias.
+#[utoipa::path(
+    tag = "catalog",
+    get,
+    path = "/api/technologies",
+    responses(
+        (status = 200, description = "Tecnologias", body = Vec<TechnologyOutDTO>),
+        (status = 401, description = "Não autenticado", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_technologies(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+) -> Result<Json<Vec<TechnologyOutDTO>>, ApiError> {
+    let output = ListTechnologiesUseCase::new(technology_repository(&state))
+        .execute()
+        .await
+        .map_err(map_projects_error)?;
     Ok(Json(output))
 }
