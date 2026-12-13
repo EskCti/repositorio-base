@@ -63,11 +63,11 @@
 
 ## 8. US-027 — Web admin do Catalog
 
-- [ ] 8.1 Criar entidades UI do Catalog (DTO espelho) em `web-leptos`; verificar `cargo leptos build`
-- [ ] 8.2 Criar use cases UI + repositories HTTP (preservando `{errors:[...]}`); verificar testes de use case UI
-- [ ] 8.3 Criar páginas `/`, `/projects`, `/projects/new`, `/projects/{id}`, `/projects/{id}/edit`, `/teams`, `/technologies`; verificar `cargo leptos build`
-- [ ] 8.4 Criar formulários (multiselect equipes/techs; lista completa de erros); verificar `cargo leptos build`
-- [ ] 8.5 Testes dos use cases UI com repositórios mockados; verificar `cargo test -p web-leptos`
+- [x] 8.1 Criar entidades UI do Catalog (DTO espelho) em `web-leptos`; verificar `cargo leptos build`
+- [x] 8.2 Criar use cases UI + repositories HTTP (preservando `{errors:[...]}`); verificar testes de use case UI
+- [x] 8.3 Criar páginas `/`, `/projects`, `/projects/new`, `/projects/{id}`, `/projects/{id}/edit`, `/teams`, `/technologies`; verificar `cargo leptos build`
+- [x] 8.4 Criar formulários (multiselect equipes/techs; lista completa de erros); verificar `cargo leptos build`
+- [x] 8.5 Testes dos use cases UI com repositórios mockados; verificar `cargo test -p web-leptos`
 
 ## 9. Fechamento EP-002
 
