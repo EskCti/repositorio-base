@@ -74,6 +74,8 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
         .execute(&pool)
         .await?;
     sqlx::query("DELETE FROM projects").execute(&pool).await?;
+    sqlx::query("DELETE FROM members").execute(&pool).await?;
+    sqlx::query("DELETE FROM teams").execute(&pool).await?;
     sqlx::query("DELETE FROM users").execute(&pool).await?;
 
     let state = api::AppState {
@@ -310,6 +312,185 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
         .exists(repo_project_id)
         .await
         .expect("exists after delete"));
+
+    // --- Equipes/membros: criar → adicionar → duplicado → papel → remover ---
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/teams",
+            Some(&json!({ "name": "No Auth" })),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, team) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/teams",
+            Some(&json!({
+                "name": "Core",
+                "members": [{ "name": "Ana", "email": "ana@example.com", "role": "Developer" }]
+            })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let team_id = team["id"].as_str().expect("team id").to_string();
+    assert_eq!(team["members"].as_array().map(Vec::len), Some(1));
+
+    let (status, team) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/teams/{team_id}/members"),
+            Some(&json!({ "name": "Bob", "email": "bob@example.com", "role": "QA" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let bob_id = team["members"]
+        .as_array()
+        .expect("members")
+        .iter()
+        .find(|member| member["email"] == "bob@example.com")
+        .expect("bob")["id"]
+        .as_str()
+        .expect("bob id")
+        .to_string();
+    assert_eq!(team["members"].as_array().map(Vec::len), Some(2));
+
+    let (status, body) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/teams/{team_id}/members"),
+            Some(&json!({ "name": "Ana 2", "email": "ANA@example.com", "role": "Leader" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["errors"]
+        .as_array()
+        .expect("errors")
+        .iter()
+        .any(|message| message.as_str() == Some("member email already exists in team")));
+
+    let (status, team) = send(
+        &app,
+        request(
+            Method::PUT,
+            &format!("/api/teams/{team_id}/members/{bob_id}/role"),
+            Some(&json!({ "role": "Leader" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let bob = team["members"]
+        .as_array()
+        .expect("members")
+        .iter()
+        .find(|member| member["email"] == "bob@example.com")
+        .expect("bob");
+    assert_eq!(bob["role"].as_str(), Some("Leader"));
+
+    let (status, _) = send(
+        &app,
+        request(
+            Method::DELETE,
+            &format!("/api/teams/{team_id}/members/{bob_id}"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, team) = send(
+        &app,
+        request(
+            Method::GET,
+            &format!("/api/teams/{team_id}"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(team["members"].as_array().map(Vec::len), Some(1));
+
+    let (status, team) = send(
+        &app,
+        request(
+            Method::PUT,
+            &format!("/api/teams/{team_id}"),
+            Some(&json!({ "name": "Platform" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(team["name"].as_str(), Some("Platform"));
+
+    let (status, _) = send(
+        &app,
+        request(
+            Method::GET,
+            &format!("/api/teams/{}", uuid::Uuid::new_v4()),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // --- 404 de escrita ---
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/teams/{}/members", uuid::Uuid::new_v4()),
+            Some(&json!({ "name": "Xx", "email": "x@example.com", "role": "Other" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = send(
+        &app,
+        request(
+            Method::PUT,
+            &format!("/api/teams/{team_id}/members/{}/role", uuid::Uuid::new_v4()),
+            Some(&json!({ "role": "Leader" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = send(
+        &app,
+        request(
+            Method::DELETE,
+            &format!(
+                "/api/teams/{}/members/{}",
+                uuid::Uuid::new_v4(),
+                uuid::Uuid::new_v4()
+            ),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     Ok(())
 }
