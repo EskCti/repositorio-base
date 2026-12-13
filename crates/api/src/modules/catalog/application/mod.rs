@@ -5,8 +5,10 @@ pub mod archive_project;
 pub mod change_member_role;
 pub mod create_project;
 pub mod create_team;
+pub mod create_technology;
 pub mod dto;
 pub mod get_team;
+pub mod list_technologies;
 pub mod remove_member;
 pub mod update_project;
 pub mod update_team;
@@ -71,6 +73,20 @@ pub(crate) fn is_member_not_found(errors: &DomainErrors) -> bool {
         .as_slice()
         .iter()
         .any(|error| error.message() == "member not found")
+}
+
+pub(crate) fn technology_already_exists() -> DomainErrors {
+    DomainErrors::single("technology already exists")
+}
+
+pub(crate) const DATABASE_ERROR: &str = "database error";
+
+/// Indica falha de infraestrutura (deve mapear para HTTP 500, não 400).
+pub(crate) fn is_database_error(errors: &DomainErrors) -> bool {
+    errors
+        .as_slice()
+        .iter()
+        .any(|error| error.message() == DATABASE_ERROR)
 }
 
 /// Constrói um `Member` a partir do DTO acumulando erros de VO (RN-008/RN-009).
