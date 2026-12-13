@@ -524,6 +524,7 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(technology["tag"].as_str(), Some("rust"));
     assert_eq!(technology["category"].as_str(), Some("Language"));
+    let tech_id = technology["id"].as_str().expect("tech id").to_string();
 
     let (status, body) = send(
         &app,
@@ -577,6 +578,161 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
         .expect("list")
         .iter()
         .any(|technology| technology["tag"] == "rust"));
+
+    // --- Vínculos N:N idempotentes ---
+    let (status, link_project) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/projects",
+            Some(&json!({ "name": "Linker", "owner_id": owner_id })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let link_project_id = link_project["id"]
+        .as_str()
+        .expect("link project id")
+        .to_string();
+
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{link_project_id}/teams"),
+            Some(&json!({ "team_id": team_id })),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, linked) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{link_project_id}/teams"),
+            Some(&json!({ "team_id": team_id })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(linked["team_ids"].as_array().map(Vec::len), Some(1));
+
+    // Vincular novamente não duplica.
+    let (status, linked) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{link_project_id}/teams"),
+            Some(&json!({ "team_id": team_id })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(linked["team_ids"].as_array().map(Vec::len), Some(1));
+
+    let (status, linked) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{link_project_id}/techs"),
+            Some(&json!({ "technology_id": tech_id })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(linked["tech_ids"].as_array().map(Vec::len), Some(1));
+
+    // Vincular tecnologia novamente não duplica.
+    let (status, linked) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{link_project_id}/techs"),
+            Some(&json!({ "technology_id": tech_id })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(linked["tech_ids"].as_array().map(Vec::len), Some(1));
+
+    // Desvincular (204) e repetir (204 idempotente).
+    let (status, _) = send(
+        &app,
+        request(
+            Method::DELETE,
+            &format!("/api/projects/{link_project_id}/teams/{team_id}"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = send(
+        &app,
+        request(
+            Method::DELETE,
+            &format!("/api/projects/{link_project_id}/teams/{team_id}"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = send(
+        &app,
+        request(
+            Method::DELETE,
+            &format!("/api/projects/{link_project_id}/techs/{tech_id}"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Vincular equipe/tecnologia/projeto inexistente → 404.
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{link_project_id}/teams"),
+            Some(&json!({ "team_id": uuid::Uuid::new_v4() })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{link_project_id}/techs"),
+            Some(&json!({ "technology_id": uuid::Uuid::new_v4() })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = send(
+        &app,
+        request(
+            Method::POST,
+            &format!("/api/projects/{}/teams", uuid::Uuid::new_v4()),
+            Some(&json!({ "team_id": team_id })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     Ok(())
 }

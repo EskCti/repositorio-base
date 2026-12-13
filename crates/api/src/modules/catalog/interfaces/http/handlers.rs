@@ -14,20 +14,26 @@ use crate::modules::catalog::application::create_project::CreateProjectUseCase;
 use crate::modules::catalog::application::create_team::CreateTeamUseCase;
 use crate::modules::catalog::application::create_technology::CreateTechnologyUseCase;
 use crate::modules::catalog::application::dto::{
-    MemberInDTO, MemberRoleInDTO, ProjectInDTO, ProjectOutDTO, ProjectUpdateInDTO, TeamInDTO,
-    TeamOutDTO, TeamUpdateInDTO, TechnologyInDTO, TechnologyOutDTO,
+    LinkTeamInDTO, LinkTechnologyInDTO, MemberInDTO, MemberRoleInDTO, ProjectInDTO, ProjectOutDTO,
+    ProjectUpdateInDTO, TeamInDTO, TeamOutDTO, TeamUpdateInDTO, TechnologyInDTO, TechnologyOutDTO,
 };
 use crate::modules::catalog::application::get_team::GetTeamUseCase;
+use crate::modules::catalog::application::link_project_team::LinkProjectTeamUseCase;
+use crate::modules::catalog::application::link_project_technology::LinkProjectTechnologyUseCase;
 use crate::modules::catalog::application::list_technologies::ListTechnologiesUseCase;
 use crate::modules::catalog::application::remove_member::RemoveMemberUseCase;
+use crate::modules::catalog::application::unlink_project_team::UnlinkProjectTeamUseCase;
+use crate::modules::catalog::application::unlink_project_technology::UnlinkProjectTechnologyUseCase;
 use crate::modules::catalog::application::update_project::UpdateProjectUseCase;
 use crate::modules::catalog::application::update_team::UpdateTeamUseCase;
 use crate::modules::catalog::application::{
     is_database_error, is_member_not_found, is_project_not_found, is_team_not_found,
+    is_technology_not_found,
 };
 use crate::modules::catalog::domain::ports::{
     ProjectRepository, TeamRepository, TechnologyRepository,
 };
+use crate::modules::catalog::domain::{TeamId, TechId};
 use crate::modules::catalog::infrastructure::{
     ProjectSqlxRepository, TeamSqlxRepository, TechnologySqlxRepository,
 };
@@ -43,6 +49,10 @@ fn dependencies(state: &AppState) -> (Arc<dyn ProjectRepository>, Arc<dyn UserDi
     let users: Arc<dyn UserDirectoryPort> =
         Arc::new(SqlxUserDirectoryAdapter::new(state.db.clone()));
     (projects, users)
+}
+
+fn project_repository(state: &AppState) -> Arc<dyn ProjectRepository> {
+    Arc::new(ProjectSqlxRepository::new(state.db.clone()))
 }
 
 /// Mapeia "project not found" para 404 e o restante para 400 (RN-008).
@@ -155,8 +165,7 @@ pub async fn archive_project(
     path: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<ProjectOutDTO>, ApiError> {
     let Path(id) = path.map_err(|_| map_path_rejection())?;
-    let projects: Arc<dyn ProjectRepository> =
-        Arc::new(ProjectSqlxRepository::new(state.db.clone()));
+    let projects = project_repository(&state);
     let output = ArchiveProjectUseCase::new(projects)
         .execute(id)
         .await
@@ -166,6 +175,22 @@ pub async fn archive_project(
 
 fn team_repository(state: &AppState) -> Arc<dyn TeamRepository> {
     Arc::new(TeamSqlxRepository::new(state.db.clone()))
+}
+
+/// Mapeia not found (projeto/equipe/tecnologia) para 404 e infra para 500.
+fn map_link_error(errors: DomainErrors) -> ApiError {
+    if is_database_error(&errors) {
+        return ApiError::Internal;
+    }
+    if is_project_not_found(&errors)
+        || is_team_not_found(&errors)
+        || is_member_not_found(&errors)
+        || is_technology_not_found(&errors)
+    {
+        ApiError::NotFound(errors.iter().map(|e| e.message().to_string()).collect())
+    } else {
+        ApiError::from(errors)
+    }
 }
 
 /// Cria uma equipe (opcionalmente com membros).
@@ -392,4 +417,128 @@ pub async fn list_technologies(
         .await
         .map_err(map_projects_error)?;
     Ok(Json(output))
+}
+
+/// Vincula uma equipe ao projeto (idempotente).
+#[utoipa::path(
+    tag = "catalog",
+    post,
+    path = "/api/projects/{id}/teams",
+    params(("id", description = "ID do projeto")),
+    request_body = LinkTeamInDTO,
+    responses(
+        (status = 200, description = "Equipe vinculada", body = ProjectOutDTO),
+        (status = 400, description = "Erro de validação", body = ErrorResponse),
+        (status = 401, description = "Não autenticado", body = ErrorResponse),
+        (status = 404, description = "Projeto ou equipe não encontrado", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn link_project_team(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    path: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<LinkTeamInDTO>, JsonRejection>,
+) -> Result<Json<ProjectOutDTO>, ApiError> {
+    let Path(project_id) = path.map_err(|_| map_path_rejection())?;
+    let Json(input) = body.map_err(map_json_rejection)?;
+    let team_id = TeamId::parse(&input.team_id).map_err(ApiError::from)?;
+    let projects = project_repository(&state);
+    let output = LinkProjectTeamUseCase::new(projects, team_repository(&state))
+        .execute(project_id, *team_id.as_uuid())
+        .await
+        .map_err(map_link_error)?;
+    Ok(Json(output))
+}
+
+/// Desvincula uma equipe do projeto (idempotente).
+#[utoipa::path(
+    tag = "catalog",
+    delete,
+    path = "/api/projects/{id}/teams/{team_id}",
+    params(
+        ("id", description = "ID do projeto"),
+        ("team_id", description = "ID da equipe"),
+    ),
+    responses(
+        (status = 204, description = "Equipe desvinculada"),
+        (status = 401, description = "Não autenticado", body = ErrorResponse),
+        (status = 404, description = "Projeto não encontrado", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn unlink_project_team(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    path: Result<Path<(Uuid, Uuid)>, PathRejection>,
+) -> Result<StatusCode, ApiError> {
+    let Path((project_id, team_id)) = path.map_err(|_| map_path_rejection())?;
+    let projects = project_repository(&state);
+    UnlinkProjectTeamUseCase::new(projects)
+        .execute(project_id, team_id)
+        .await
+        .map_err(map_link_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Vincula uma tecnologia ao projeto (idempotente).
+#[utoipa::path(
+    tag = "catalog",
+    post,
+    path = "/api/projects/{id}/techs",
+    params(("id", description = "ID do projeto")),
+    request_body = LinkTechnologyInDTO,
+    responses(
+        (status = 200, description = "Tecnologia vinculada", body = ProjectOutDTO),
+        (status = 400, description = "Erro de validação", body = ErrorResponse),
+        (status = 401, description = "Não autenticado", body = ErrorResponse),
+        (status = 404, description = "Projeto ou tecnologia não encontrado", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn link_project_technology(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    path: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<LinkTechnologyInDTO>, JsonRejection>,
+) -> Result<Json<ProjectOutDTO>, ApiError> {
+    let Path(project_id) = path.map_err(|_| map_path_rejection())?;
+    let Json(input) = body.map_err(map_json_rejection)?;
+    let tech_id = TechId::parse(&input.technology_id).map_err(ApiError::from)?;
+    let projects = project_repository(&state);
+    let output = LinkProjectTechnologyUseCase::new(projects, technology_repository(&state))
+        .execute(project_id, *tech_id.as_uuid())
+        .await
+        .map_err(map_link_error)?;
+    Ok(Json(output))
+}
+
+/// Desvincula uma tecnologia do projeto (idempotente).
+#[utoipa::path(
+    tag = "catalog",
+    delete,
+    path = "/api/projects/{id}/techs/{tech_id}",
+    params(
+        ("id", description = "ID do projeto"),
+        ("tech_id", description = "ID da tecnologia"),
+    ),
+    responses(
+        (status = 204, description = "Tecnologia desvinculada"),
+        (status = 401, description = "Não autenticado", body = ErrorResponse),
+        (status = 404, description = "Projeto não encontrado", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn unlink_project_technology(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    path: Result<Path<(Uuid, Uuid)>, PathRejection>,
+) -> Result<StatusCode, ApiError> {
+    let Path((project_id, tech_id)) = path.map_err(|_| map_path_rejection())?;
+    let projects = project_repository(&state);
+    UnlinkProjectTechnologyUseCase::new(projects)
+        .execute(project_id, tech_id)
+        .await
+        .map_err(map_link_error)?;
+    Ok(StatusCode::NO_CONTENT)
 }
