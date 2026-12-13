@@ -3,6 +3,10 @@ use leptos_meta::*;
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
+use crate::features::catalog::presentation::pages::{
+    CatalogDashboardPage, ProjectEditPage, ProjectNewPage, ProjectsPage, TeamEditPage, TeamNewPage,
+    TeamsPage, TechnologiesPage,
+};
 use crate::features::identity::presentation::pages::{
     AssignRolePage, ChangePasswordPage, LoginPage, LogoutPage, ProfilePage, UserNewPage, UsersPage,
 };
@@ -10,9 +14,7 @@ use crate::features::identity::presentation::pages::{
 use crate::features::identity::presentation::session_context::load_stored_session;
 use crate::features::identity::presentation::session_context::SessionContext;
 use crate::layouts::admin_shell::AdminShell;
-use crate::pages::{
-    dashboard::DashboardPage, examples::ExamplesPage, placeholder::PlaceholderPage,
-};
+use crate::pages::{examples::ExamplesPage, placeholder::PlaceholderPage};
 
 #[component]
 pub fn App() -> impl IntoView {
@@ -42,11 +44,16 @@ pub fn App() -> impl IntoView {
         <Router>
             <AdminShell>
                 <Routes fallback=|| view! { <p class="p-8">"Página não encontrada"</p> }>
-                    <Route path=path!("/") view=DashboardPage/>
+                    <Route path=path!("/") view=CatalogDashboardPage/>
                     <Route path=path!("/examples") view=ExamplesPage/>
-                    <Route path=path!("/projects") view=|| view! { <PlaceholderPage title="Projetos"/> }/>
-                    <Route path=path!("/teams") view=|| view! { <PlaceholderPage title="Equipes"/> }/>
-                    <Route path=path!("/technologies") view=|| view! { <PlaceholderPage title="Tecnologias"/> }/>
+                    <Route path=path!("/projects") view=ProjectsPage/>
+                    <Route path=path!("/projects/new") view=ProjectNewPage/>
+                    <Route path=path!("/projects/:id") view=ProjectEditPage/>
+                    <Route path=path!("/projects/:id/edit") view=ProjectEditPage/>
+                    <Route path=path!("/teams") view=TeamsPage/>
+                    <Route path=path!("/teams/new") view=TeamNewPage/>
+                    <Route path=path!("/teams/:id/edit") view=TeamEditPage/>
+                    <Route path=path!("/technologies") view=TechnologiesPage/>
                     <Route path=path!("/showcase") view=|| view! { <PlaceholderPage title="Showcase"/> }/>
 
                     // US-014 — Identity web admin
