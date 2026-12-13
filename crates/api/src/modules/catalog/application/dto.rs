@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::modules::catalog::domain::ports::{Page, ProjectSummary};
+use crate::modules::catalog::domain::ports::{HealthDashboard, Page, ProjectSummary};
 use crate::modules::catalog::domain::{Member, Project, Team, Technology};
 
 /// Contrato de entrada da criação de projeto.
@@ -241,6 +241,68 @@ impl ProjectPageOutDTO {
             page: page.page,
             per_page: page.per_page,
             total: page.total,
+        }
+    }
+}
+
+/// Total de projetos por status (saída do dashboard).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct StatusTotalOutDTO {
+    pub status: String,
+    pub total: i64,
+}
+
+/// Total de projetos por equipe (saída do dashboard).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct TeamTotalOutDTO {
+    pub team_id: String,
+    pub total: i64,
+}
+
+/// Total de projetos por tecnologia (saída do dashboard).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct TechnologyTotalOutDTO {
+    pub tech_id: String,
+    pub total: i64,
+}
+
+/// Dashboard de saúde do portfólio (RF-008).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct HealthDashboardOutDTO {
+    pub total_projects: i64,
+    pub by_status: Vec<StatusTotalOutDTO>,
+    pub by_team: Vec<TeamTotalOutDTO>,
+    pub by_technology: Vec<TechnologyTotalOutDTO>,
+}
+
+impl HealthDashboardOutDTO {
+    pub fn from_dashboard(dashboard: &HealthDashboard) -> Self {
+        Self {
+            total_projects: dashboard.total_projects,
+            by_status: dashboard
+                .by_status
+                .iter()
+                .map(|total| StatusTotalOutDTO {
+                    status: total.status.as_str().to_string(),
+                    total: total.total,
+                })
+                .collect(),
+            by_team: dashboard
+                .by_team
+                .iter()
+                .map(|total| TeamTotalOutDTO {
+                    team_id: total.team_id.to_string(),
+                    total: total.total,
+                })
+                .collect(),
+            by_technology: dashboard
+                .by_technology
+                .iter()
+                .map(|total| TechnologyTotalOutDTO {
+                    tech_id: total.tech_id.to_string(),
+                    total: total.total,
+                })
+                .collect(),
         }
     }
 }
