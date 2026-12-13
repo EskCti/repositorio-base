@@ -47,6 +47,14 @@ pub trait UserRepository: Send + Sync {
     async fn delete(&self, id: Uuid) -> DomainResult<()>;
 }
 
+/// Porta de leitura do diretório de usuários, publicada pelo Identity para
+/// outros Bounded Contexts (DEC-013). Não expõe a entidade `User`.
+#[async_trait]
+pub trait UserDirectoryPort: Send + Sync {
+    async fn user_exists(&self, id: Uuid) -> DomainResult<bool>;
+    async fn get_summary(&self, id: Uuid) -> DomainResult<Option<UserSummary>>;
+}
+
 /// Porta de hashing de senha (implementação Argon2 na infraestrutura — RN-007).
 pub trait PasswordHasher: Send + Sync {
     fn hash(&self, password: &RawPassword) -> DomainResult<PasswordHash>;
