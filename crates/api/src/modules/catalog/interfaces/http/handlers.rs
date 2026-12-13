@@ -14,10 +14,11 @@ use crate::modules::catalog::application::create_project::CreateProjectUseCase;
 use crate::modules::catalog::application::create_team::CreateTeamUseCase;
 use crate::modules::catalog::application::create_technology::CreateTechnologyUseCase;
 use crate::modules::catalog::application::dto::{
-    LinkTeamInDTO, LinkTechnologyInDTO, ListProjectsParams, MemberInDTO, MemberRoleInDTO,
-    ProjectInDTO, ProjectOutDTO, ProjectPageOutDTO, ProjectUpdateInDTO, TeamInDTO, TeamOutDTO,
-    TeamUpdateInDTO, TechnologyInDTO, TechnologyOutDTO,
+    HealthDashboardOutDTO, LinkTeamInDTO, LinkTechnologyInDTO, ListProjectsParams, MemberInDTO,
+    MemberRoleInDTO, ProjectInDTO, ProjectOutDTO, ProjectPageOutDTO, ProjectUpdateInDTO, TeamInDTO,
+    TeamOutDTO, TeamUpdateInDTO, TechnologyInDTO, TechnologyOutDTO,
 };
+use crate::modules::catalog::application::get_health_dashboard::GetHealthDashboardQuery;
 use crate::modules::catalog::application::get_team::GetTeamUseCase;
 use crate::modules::catalog::application::link_project_team::LinkProjectTeamUseCase;
 use crate::modules::catalog::application::link_project_technology::LinkProjectTechnologyUseCase;
@@ -33,11 +34,13 @@ use crate::modules::catalog::application::{
     is_technology_not_found,
 };
 use crate::modules::catalog::domain::ports::{
-    ProjectReadRepository, ProjectRepository, TeamRepository, TechnologyRepository,
+    HealthReadRepository, ProjectReadRepository, ProjectRepository, TeamRepository,
+    TechnologyRepository,
 };
 use crate::modules::catalog::domain::{TeamId, TechId};
 use crate::modules::catalog::infrastructure::{
-    ProjectReadSqlxRepository, ProjectSqlxRepository, TeamSqlxRepository, TechnologySqlxRepository,
+    HealthSqlxRepository, ProjectReadSqlxRepository, ProjectSqlxRepository, TeamSqlxRepository,
+    TechnologySqlxRepository,
 };
 use crate::modules::identity::domain::ports::UserDirectoryPort;
 use crate::modules::identity::infrastructure::SqlxUserDirectoryAdapter;
@@ -575,6 +578,29 @@ pub async fn list_projects(
         Arc::new(ProjectReadSqlxRepository::new(state.db.clone()));
     let output = ListProjectsQuery::new(read)
         .execute(params)
+        .await
+        .map_err(map_projects_error)?;
+    Ok(Json(output))
+}
+
+/// Dashboard de saúde do portfólio (totais por status/equipe/tecnologia).
+#[utoipa::path(
+    tag = "catalog",
+    get,
+    path = "/api/health-dashboard",
+    responses(
+        (status = 200, description = "Dashboard", body = HealthDashboardOutDTO),
+        (status = 401, description = "Não autenticado", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn get_health_dashboard(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+) -> Result<Json<HealthDashboardOutDTO>, ApiError> {
+    let read: Arc<dyn HealthReadRepository> = Arc::new(HealthSqlxRepository::new(state.db.clone()));
+    let output = GetHealthDashboardQuery::new(read)
+        .execute()
         .await
         .map_err(map_projects_error)?;
     Ok(Json(output))
