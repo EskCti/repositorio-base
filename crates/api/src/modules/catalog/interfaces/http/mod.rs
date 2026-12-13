@@ -14,6 +14,22 @@ pub fn catalog_routes() -> Router<AppState> {
             "/api/projects/{id}/archive",
             post(handlers::archive_project),
         )
+        .route(
+            "/api/projects/{id}/teams",
+            post(handlers::link_project_team),
+        )
+        .route(
+            "/api/projects/{id}/teams/{team_id}",
+            delete(handlers::unlink_project_team),
+        )
+        .route(
+            "/api/projects/{id}/techs",
+            post(handlers::link_project_technology),
+        )
+        .route(
+            "/api/projects/{id}/techs/{tech_id}",
+            delete(handlers::unlink_project_technology),
+        )
         .route("/api/teams", post(handlers::create_team))
         .route(
             "/api/teams/{id}",
