@@ -21,7 +21,12 @@ Fonte de verdade de planejamento/modelagem: `docs/planning/portfolio-base/` e
   `User`, `RbacPolicy`, Argon2/JWT HS256 atrás de portas, endpoints `/api/auth/*`, `/api/me*`,
   `/api/users*`, migration `0002_identity_users.sql`) e web admin em
   `crates/web-leptos/src/features/identity` (login/logout, guards, usuários, perfil e senha).
-- **Catalog/Showcase pendentes** (EP-002..EP-003).
+- **EP-002 Catalog implementado (backend + web)**: `crates/api/src/modules/catalog` (aggregates
+  `Project`/`Team`/`Technology`, vínculos N:N, listagem/filtro/paginação, dashboard de saúde,
+  endpoints `/api/projects*`, `/api/teams*`, `/api/technologies*`, `/api/health-dashboard`; migrations
+  `0003`..`0005`) e web admin em `crates/web-leptos/src/features/catalog` (dashboard, projetos,
+  equipes, tecnologias).
+- **Showcase pendente** (EP-003).
 - Estrutura-alvo de módulos: `crates/api/src/modules/<bc>/{domain,application,infrastructure,interfaces}`.
 
 ## 3. Mapa de módulos
