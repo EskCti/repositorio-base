@@ -8,8 +8,12 @@ pub mod create_team;
 pub mod create_technology;
 pub mod dto;
 pub mod get_team;
+pub mod link_project_team;
+pub mod link_project_technology;
 pub mod list_technologies;
 pub mod remove_member;
+pub mod unlink_project_team;
+pub mod unlink_project_technology;
 pub mod update_project;
 pub mod update_team;
 
@@ -77,6 +81,19 @@ pub(crate) fn is_member_not_found(errors: &DomainErrors) -> bool {
 
 pub(crate) fn technology_already_exists() -> DomainErrors {
     DomainErrors::single("technology already exists")
+}
+
+pub(crate) const TECHNOLOGY_NOT_FOUND: &str = "technology not found";
+
+pub(crate) fn technology_not_found() -> DomainErrors {
+    DomainErrors::single(TECHNOLOGY_NOT_FOUND)
+}
+
+pub(crate) fn is_technology_not_found(errors: &DomainErrors) -> bool {
+    errors
+        .as_slice()
+        .iter()
+        .any(|error| error.message() == TECHNOLOGY_NOT_FOUND)
 }
 
 pub(crate) const DATABASE_ERROR: &str = "database error";
@@ -224,5 +241,13 @@ mod tests {
         let value: Option<u32> = accumulate(Err(DomainErrors::single("boom")), &mut errors);
         assert!(value.is_none());
         assert_eq!(errors.as_slice().len(), 1);
+    }
+
+    #[test]
+    fn technology_not_found_helper_matches_only_its_message() {
+        let errors = technology_not_found();
+        assert!(is_technology_not_found(&errors));
+        assert_eq!(errors.as_slice()[0].message(), "technology not found");
+        assert!(!is_technology_not_found(&project_not_found()));
     }
 }
