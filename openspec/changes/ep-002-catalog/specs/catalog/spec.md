@@ -74,7 +74,7 @@ O sistema SHALL listar projetos com filtros por status, equipe e tecnologia, com
 - **THEN** o sistema retorna apenas projetos no status informado, paginados e ordenados de forma estável
 
 ### Requirement: Dashboard de saúde do portfólio
-O sistema SHALL fornecer totais agregados de projetos por status, por equipe e por tecnologia (RF-008). O resultado MUST ser correto quando não houver dados (totais zerados).
+O sistema SHALL fornecer totais agregados de projetos por status, por equipe e por tecnologia (RF-008). O resultado MUST ser correto quando não houver dados (totais zerados). O dashboard MUST considerar todos os projetos, inclusive `Archived`, e o status `Archived` MUST aparecer no balde de `by_status`.
 
 #### Scenario: Dashboard sem dados
 - **WHEN** não há projetos cadastrados
@@ -83,6 +83,10 @@ O sistema SHALL fornecer totais agregados de projetos por status, por equipe e p
 #### Scenario: Dashboard com dados
 - **WHEN** existem projetos em diferentes status/equipes/tecnologias
 - **THEN** o dashboard retorna os totais agregados correspondentes
+
+#### Scenario: Projeto arquivado contabilizado
+- **WHEN** existe um projeto `Archived`
+- **THEN** ele é contabilizado no total e no balde `Archived` de `by_status`
 
 ### Requirement: Acúmulo de erros de domínio
 Falhas de validação de domínio MUST ser acumuladas e retornadas como a lista completa de erros por requisição (RN-008), nunca apenas o primeiro erro.

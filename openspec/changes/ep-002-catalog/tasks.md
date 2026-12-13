@@ -56,10 +56,10 @@
 
 ## 7. US-026 — Dashboard de saúde
 
-- [ ] 7.1 Implementar `GetHealthDashboardQuery` (totals by status/team/technology, RF-008); verificar testes (zero e com dados)
-- [ ] 7.2 Implementar agregações SQL (`GROUP BY`); verificar integração
-- [ ] 7.3 Expor `GET /api/health-dashboard` protegido por `AuthUser`; verificar testes de router
-- [ ] 7.4 E2E de dashboard; verificar e2e
+- [x] 7.1 Implementar `GetHealthDashboardQuery` (totals by status/team/technology, RF-008); verificar testes (zero e com dados)
+- [x] 7.2 Implementar agregações SQL (`GROUP BY`); verificar integração
+- [x] 7.3 Expor `GET /api/health-dashboard` protegido por `AuthUser`; verificar testes de router
+- [x] 7.4 E2E de dashboard; verificar e2e
 
 ## 8. US-027 — Web admin do Catalog
 
