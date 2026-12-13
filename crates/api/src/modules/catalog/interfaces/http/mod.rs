@@ -1,6 +1,6 @@
 pub mod handlers;
 
-use axum::routing::{post, put};
+use axum::routing::{delete, get, post, put};
 use axum::Router;
 
 use crate::AppState;
@@ -13,5 +13,19 @@ pub fn catalog_routes() -> Router<AppState> {
         .route(
             "/api/projects/{id}/archive",
             post(handlers::archive_project),
+        )
+        .route("/api/teams", post(handlers::create_team))
+        .route(
+            "/api/teams/{id}",
+            get(handlers::get_team).put(handlers::update_team),
+        )
+        .route("/api/teams/{id}/members", post(handlers::add_member))
+        .route(
+            "/api/teams/{id}/members/{member_id}",
+            delete(handlers::remove_member),
+        )
+        .route(
+            "/api/teams/{id}/members/{member_id}/role",
+            put(handlers::change_member_role),
         )
 }
