@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::modules::catalog::domain::{Member, Project, Team};
+use crate::modules::catalog::domain::{Member, Project, Team, Technology};
 
 /// Contrato de entrada da criação de projeto.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -139,12 +139,38 @@ impl TeamOutDTO {
     }
 }
 
+/// Contrato de entrada de uma tecnologia (catálogo global).
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct TechnologyInDTO {
+    pub tag: String,
+    #[serde(default)]
+    pub category: Option<String>,
+}
+
+/// Tecnologia exposta pela API.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct TechnologyOutDTO {
+    pub id: String,
+    pub tag: String,
+    pub category: Option<String>,
+}
+
+impl TechnologyOutDTO {
+    pub fn from_technology(technology: &Technology) -> Self {
+        Self {
+            id: technology.id().to_string(),
+            tag: technology.tag().as_str().to_string(),
+            category: technology.category().map(|c| c.as_str().to_string()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::modules::catalog::domain::{
         Member, MemberEmail, MemberId, MemberName, MemberRole, OwnerId, Period, ProjectDescription,
-        ProjectId, ProjectName, Team, TeamId, TeamName,
+        ProjectId, ProjectName, Team, TeamId, TeamName, TechCategory, TechId, TechTag, Technology,
     };
     use chrono::NaiveDate;
 
@@ -210,5 +236,17 @@ mod tests {
     fn team_in_dto_defaults_members() {
         let dto: TeamInDTO = serde_json::from_str(r#"{"name":"Core"}"#).unwrap();
         assert!(dto.members.is_empty());
+    }
+
+    #[test]
+    fn technology_out_dto_maps_fields() {
+        let technology = Technology::create(
+            TechId::new_v4(),
+            TechTag::try_new("  Rust  ").unwrap(),
+            Some(TechCategory::Language),
+        );
+        let out = TechnologyOutDTO::from_technology(&technology);
+        assert_eq!(out.tag, "rust");
+        assert_eq!(out.category.as_deref(), Some("Language"));
     }
 }

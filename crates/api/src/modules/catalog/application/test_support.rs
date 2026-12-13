@@ -8,10 +8,13 @@ use chrono::NaiveDate;
 use shared_kernel::DomainResult;
 use uuid::Uuid;
 
-use crate::modules::catalog::domain::ports::{ProjectRepository, TeamRepository};
+use crate::modules::catalog::domain::ports::{
+    ProjectRepository, TeamRepository, TechnologyRepository,
+};
 use crate::modules::catalog::domain::{
     Member, MemberEmail, MemberId, MemberName, MemberRole, OwnerId, Period, Project,
-    ProjectDescription, ProjectId, ProjectName, Team, TeamId, TeamName,
+    ProjectDescription, ProjectId, ProjectName, Team, TeamId, TeamName, TechId, TechTag,
+    Technology,
 };
 use crate::modules::identity::domain::ports::{UserDirectoryPort, UserSummary};
 use crate::modules::identity::domain::{Role, UserStatus};
@@ -206,6 +209,98 @@ pub fn sample_team_with_member() -> (Team, Uuid) {
     let member_id = *member.id().as_uuid();
     team.add_member(member).expect("member added");
     (team, member_id)
+}
+
+/// Repositório fake em memória de `Technology`.
+#[derive(Clone, Default)]
+pub struct FakeTechnologyRepository {
+    technologies: Arc<Mutex<HashMap<Uuid, Technology>>>,
+}
+
+impl FakeTechnologyRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_technology(technology: Technology) -> Self {
+        let repository = Self::new();
+        repository.insert(technology);
+        repository
+    }
+
+    pub fn insert(&self, technology: Technology) {
+        self.technologies
+            .lock()
+            .expect("fake technology lock")
+            .insert(*technology.id().as_uuid(), technology);
+    }
+
+    pub fn count(&self) -> usize {
+        self.technologies
+            .lock()
+            .expect("fake technology lock")
+            .len()
+    }
+}
+
+#[async_trait]
+impl TechnologyRepository for FakeTechnologyRepository {
+    async fn save(&self, technology: &Technology) -> DomainResult<()> {
+        self.insert(technology.clone());
+        Ok(())
+    }
+
+    async fn find_by_id(&self, id: Uuid) -> DomainResult<Option<Technology>> {
+        Ok(self
+            .technologies
+            .lock()
+            .expect("fake technology lock")
+            .get(&id)
+            .cloned())
+    }
+
+    async fn find_by_tag(&self, tag: &TechTag) -> DomainResult<Option<Technology>> {
+        Ok(self
+            .technologies
+            .lock()
+            .expect("fake technology lock")
+            .values()
+            .find(|technology| technology.tag() == tag)
+            .cloned())
+    }
+
+    async fn list(&self) -> DomainResult<Vec<Technology>> {
+        Ok(self
+            .technologies
+            .lock()
+            .expect("fake technology lock")
+            .values()
+            .cloned()
+            .collect())
+    }
+
+    async fn delete(&self, id: Uuid) -> DomainResult<()> {
+        self.technologies
+            .lock()
+            .expect("fake technology lock")
+            .remove(&id);
+        Ok(())
+    }
+}
+
+pub fn technology_repository(
+    repository: Arc<FakeTechnologyRepository>,
+) -> Arc<dyn TechnologyRepository> {
+    repository
+}
+
+/// Tecnologia de exemplo (tag normalizada, sem categoria).
+pub fn sample_technology(tag: &str) -> Technology {
+    Technology::create(
+        TechId::new_v4(),
+        TechTag::try_new(tag).expect("valid tech tag"),
+        None,
+    )
 }
 
 /// Projeto de exemplo no estado `Planned`.
