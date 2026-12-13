@@ -21,14 +21,14 @@
 
 ## 3. US-022 — Team + Member
 
-- [ ] 3.1 Implementar `Team`+`Member` com dedupe por `MemberEmail` (RN-004/DEC-012); verificar testes
-- [ ] 3.2 Definir porta `TeamRepository`; verificar compilação
-- [ ] 3.3 Criar DTOs de Team/Member; verificar build
-- [ ] 3.4 Implementar use cases de equipe/membros; verificar testes
-- [ ] 3.5 Implementar `TeamSqlxRepository`; verificar integração
-- [ ] 3.6 Criar migration `teams`/`members` (UNIQUE(team_id,email)); verificar boot
-- [ ] 3.7 Expor `/api/teams` (GET/POST/PUT) protegido por `AuthUser` + utoipa; verificar testes de router (401 sem token)
-- [ ] 3.8 Unit + e2e de equipes/membros; verificar `cargo test -p api`
+- [x] 3.1 Implementar `Team`+`Member` com dedupe por `MemberEmail` (RN-004/DEC-012); verificar testes
+- [x] 3.2 Definir porta `TeamRepository`; verificar compilação
+- [x] 3.3 Criar DTOs de Team/Member; verificar build
+- [x] 3.4 Implementar use cases de equipe/membros; verificar testes
+- [x] 3.5 Implementar `TeamSqlxRepository`; verificar integração
+- [x] 3.6 Criar migration `teams`/`members` (UNIQUE(team_id,email)); verificar boot
+- [x] 3.7 Expor `/api/teams` (GET/POST/PUT) protegido por `AuthUser` + utoipa; verificar testes de router (401 sem token)
+- [x] 3.8 Unit + e2e de equipes/membros; verificar `cargo test -p api`
 
 ## 4. US-023 — Technology (catálogo global)
 
