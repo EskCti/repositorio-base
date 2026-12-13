@@ -264,6 +264,15 @@ portfolio-base/                     (workspace Cargo)
 - **Impactos:** handlers do Catalog recebem `AuthUser`; testes de 401 sem token.
 - **Ações decorrentes:** aplicar extractor em todos os controllers; E2E de acesso não autenticado.
 
+### DEC-019 — Concorrência de vínculos no MVP (last-writer-wins)
+- **ID:** DEC-019 · **Data:** 2026-12-13 · **Tema:** Consistência/persistência
+- **Contexto:** `ProjectRepository::save` faz read-modify-write do aggregate e regrava o conjunto de vínculos (delete+insert) sem versionamento.
+- **Decisão:** aceitar **last-writer-wins** no MVP; a integridade de **duplicidade** é garantida pelas PKs compostas/`UNIQUE`. Optimistic locking (`version`) fica para quando houver concorrência real (R2).
+- **Motivação:** escala baixa e operações administrativas; evita complexidade prematura.
+- **Participantes/Aprovadores:** dono.
+- **Impactos:** dois vínculos distintos concorrentes podem perder um (janela rara); documentado como trade-off conhecido.
+- **Ações decorrentes:** reavaliar `version`/lock por projeto se surgirem perdas observadas.
+
 ---
 
 ## 6. Dúvidas e Pendências (T07)
