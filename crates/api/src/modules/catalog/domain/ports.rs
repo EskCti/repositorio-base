@@ -1,11 +1,12 @@
 use async_trait::async_trait;
+use chrono::NaiveDate;
 use shared_kernel::DomainResult;
 use uuid::Uuid;
 
 use super::project::Project;
 use super::team::Team;
 use super::technology::Technology;
-use super::value_objects::TechTag;
+use super::value_objects::{ProjectStatus, TeamId, TechId, TechTag};
 
 /// Porta de persistência do aggregate `Project`.
 #[async_trait]
@@ -33,4 +34,56 @@ pub trait TechnologyRepository: Send + Sync {
     async fn find_by_tag(&self, tag: &TechTag) -> DomainResult<Option<Technology>>;
     async fn list(&self) -> DomainResult<Vec<Technology>>;
     async fn delete(&self, id: Uuid) -> DomainResult<()>;
+}
+
+/// Página genérica de leitura (CQRS) do Catalog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page<T> {
+    pub items: Vec<T>,
+    pub page: u32,
+    pub per_page: u32,
+    pub total: i64,
+}
+
+impl<T> Page<T> {
+    pub fn new(items: Vec<T>, page: u32, per_page: u32, total: i64) -> Self {
+        Self {
+            items,
+            page,
+            per_page,
+            total,
+        }
+    }
+}
+
+/// Filtros da listagem de projetos (RF-007).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProjectFilter {
+    pub status: Option<ProjectStatus>,
+    pub team_id: Option<TeamId>,
+    pub tech_id: Option<TechId>,
+}
+
+/// Projeção de leitura de projeto (não expõe o aggregate completo).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectSummary {
+    pub id: Uuid,
+    pub name: String,
+    pub status: ProjectStatus,
+    pub start: Option<NaiveDate>,
+    pub end: Option<NaiveDate>,
+    pub owner_id: Uuid,
+    pub team_ids: Vec<Uuid>,
+    pub tech_ids: Vec<Uuid>,
+}
+
+/// Porta de leitura (CQRS) da listagem de projetos.
+#[async_trait]
+pub trait ProjectReadRepository: Send + Sync {
+    async fn list(
+        &self,
+        filter: &ProjectFilter,
+        page: u32,
+        per_page: u32,
+    ) -> DomainResult<Page<ProjectSummary>>;
 }

@@ -9,7 +9,8 @@ use shared_kernel::DomainResult;
 use uuid::Uuid;
 
 use crate::modules::catalog::domain::ports::{
-    ProjectRepository, TeamRepository, TechnologyRepository,
+    Page, ProjectFilter, ProjectReadRepository, ProjectRepository, ProjectSummary, TeamRepository,
+    TechnologyRepository,
 };
 use crate::modules::catalog::domain::{
     Member, MemberEmail, MemberId, MemberName, MemberRole, OwnerId, Period, Project,
@@ -129,6 +130,71 @@ pub fn project_repository(repository: Arc<FakeProjectRepository>) -> Arc<dyn Pro
 
 pub fn user_directory(directory: Arc<FakeUserDirectory>) -> Arc<dyn UserDirectoryPort> {
     directory
+}
+
+/// Repositório fake de leitura de projetos (paginado, ignora filtros).
+#[derive(Clone, Default)]
+pub struct FakeProjectReadRepository {
+    summaries: Arc<Mutex<Vec<ProjectSummary>>>,
+    last_filter: Arc<Mutex<Option<ProjectFilter>>>,
+}
+
+impl FakeProjectReadRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_summaries(summaries: Vec<ProjectSummary>) -> Self {
+        Self {
+            summaries: Arc::new(Mutex::new(summaries)),
+            last_filter: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    pub fn last_filter(&self) -> Option<ProjectFilter> {
+        self.last_filter.lock().expect("fake filter lock").clone()
+    }
+}
+
+#[async_trait]
+impl ProjectReadRepository for FakeProjectReadRepository {
+    async fn list(
+        &self,
+        filter: &ProjectFilter,
+        page: u32,
+        per_page: u32,
+    ) -> DomainResult<Page<ProjectSummary>> {
+        *self.last_filter.lock().expect("fake filter lock") = Some(filter.clone());
+        let all = self.summaries.lock().expect("fake read lock").clone();
+        let total = all.len() as i64;
+        let start = (page.saturating_sub(1) as usize) * per_page as usize;
+        let items = all
+            .into_iter()
+            .skip(start)
+            .take(per_page as usize)
+            .collect();
+        Ok(Page::new(items, page, per_page, total))
+    }
+}
+
+pub fn project_read_repository(
+    repository: Arc<FakeProjectReadRepository>,
+) -> Arc<dyn ProjectReadRepository> {
+    repository
+}
+
+/// Resumo de projeto de exemplo (status Planned).
+pub fn sample_project_summary(name: &str) -> ProjectSummary {
+    ProjectSummary {
+        id: Uuid::new_v4(),
+        name: name.to_string(),
+        status: crate::modules::catalog::domain::ProjectStatus::Planned,
+        start: None,
+        end: None,
+        owner_id: Uuid::new_v4(),
+        team_ids: Vec::new(),
+        tech_ids: Vec::new(),
+    }
 }
 
 /// Repositório fake em memória de `Team`.
