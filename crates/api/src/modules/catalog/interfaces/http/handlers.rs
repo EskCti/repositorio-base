@@ -16,13 +16,14 @@ use crate::modules::catalog::application::create_technology::CreateTechnologyUse
 use crate::modules::catalog::application::dto::{
     HealthDashboardOutDTO, LinkTeamInDTO, LinkTechnologyInDTO, ListProjectsParams, MemberInDTO,
     MemberRoleInDTO, ProjectInDTO, ProjectOutDTO, ProjectPageOutDTO, ProjectUpdateInDTO, TeamInDTO,
-    TeamOutDTO, TeamUpdateInDTO, TechnologyInDTO, TechnologyOutDTO,
+    TeamOutDTO, TeamSummaryOutDTO, TeamUpdateInDTO, TechnologyInDTO, TechnologyOutDTO,
 };
 use crate::modules::catalog::application::get_health_dashboard::GetHealthDashboardQuery;
 use crate::modules::catalog::application::get_team::GetTeamUseCase;
 use crate::modules::catalog::application::link_project_team::LinkProjectTeamUseCase;
 use crate::modules::catalog::application::link_project_technology::LinkProjectTechnologyUseCase;
 use crate::modules::catalog::application::list_projects::ListProjectsQuery;
+use crate::modules::catalog::application::list_teams::ListTeamsQuery;
 use crate::modules::catalog::application::list_technologies::ListTechnologiesUseCase;
 use crate::modules::catalog::application::remove_member::RemoveMemberUseCase;
 use crate::modules::catalog::application::unlink_project_team::UnlinkProjectTeamUseCase;
@@ -34,13 +35,13 @@ use crate::modules::catalog::application::{
     is_technology_not_found,
 };
 use crate::modules::catalog::domain::ports::{
-    HealthReadRepository, ProjectReadRepository, ProjectRepository, TeamRepository,
-    TechnologyRepository,
+    HealthReadRepository, ProjectReadRepository, ProjectRepository, TeamReadRepository,
+    TeamRepository, TechnologyRepository,
 };
 use crate::modules::catalog::domain::{TeamId, TechId};
 use crate::modules::catalog::infrastructure::{
-    HealthSqlxRepository, ProjectReadSqlxRepository, ProjectSqlxRepository, TeamSqlxRepository,
-    TechnologySqlxRepository,
+    HealthSqlxRepository, ProjectReadSqlxRepository, ProjectSqlxRepository, TeamReadSqlxRepository,
+    TeamSqlxRepository, TechnologySqlxRepository,
 };
 use crate::modules::identity::domain::ports::UserDirectoryPort;
 use crate::modules::identity::infrastructure::SqlxUserDirectoryAdapter;
@@ -603,5 +604,28 @@ pub async fn get_health_dashboard(
         .execute()
         .await
         .map_err(map_projects_error)?;
+    Ok(Json(output))
+}
+
+/// Lista equipes (nome + quantidade de membros).
+#[utoipa::path(
+    tag = "catalog",
+    get,
+    path = "/api/teams",
+    responses(
+        (status = 200, description = "Equipes", body = Vec<TeamSummaryOutDTO>),
+        (status = 401, description = "Não autenticado", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_teams(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+) -> Result<Json<Vec<TeamSummaryOutDTO>>, ApiError> {
+    let read: Arc<dyn TeamReadRepository> = Arc::new(TeamReadSqlxRepository::new(state.db.clone()));
+    let output = ListTeamsQuery::new(read)
+        .execute()
+        .await
+        .map_err(map_teams_error)?;
     Ok(Json(output))
 }

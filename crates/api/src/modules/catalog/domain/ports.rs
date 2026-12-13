@@ -123,3 +123,17 @@ pub struct HealthDashboard {
 pub trait HealthReadRepository: Send + Sync {
     async fn dashboard(&self) -> DomainResult<HealthDashboard>;
 }
+
+/// Resumo de equipe para listagem (RF-004).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamSummary {
+    pub id: Uuid,
+    pub name: String,
+    pub member_count: i64,
+}
+
+/// Porta de leitura da listagem de equipes.
+#[async_trait]
+pub trait TeamReadRepository: Send + Sync {
+    async fn list(&self) -> DomainResult<Vec<TeamSummary>>;
+}

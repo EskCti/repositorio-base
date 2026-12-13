@@ -579,6 +579,19 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
         .iter()
         .any(|technology| technology["tag"] == "rust"));
 
+    // --- Listagem de equipes (GET /api/teams) ---
+    let (status, _) = send(&app, request(Method::GET, "/api/teams", None, None)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, teams) = send(&app, request(Method::GET, "/api/teams", None, Some(&token))).await;
+    assert_eq!(status, StatusCode::OK);
+    let listed = teams
+        .as_array()
+        .expect("teams")
+        .iter()
+        .find(|team| team["id"] == team_id.as_str())
+        .expect("team listed");
+    assert!(listed["member_count"].as_i64().unwrap_or(0) >= 1);
+
     // --- Vínculos N:N idempotentes ---
     let (status, link_project) = send(
         &app,
