@@ -939,5 +939,40 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
+    // --- Dashboard de saúde (RF-008) ---
+    let (status, _) = send(
+        &app,
+        request(Method::GET, "/api/health-dashboard", None, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, dashboard) = send(
+        &app,
+        request(Method::GET, "/api/health-dashboard", None, Some(&token)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(dashboard["total_projects"].as_i64().is_some_and(|t| t >= 5));
+
+    let by_status = dashboard["by_status"].as_array().expect("by_status");
+    assert!(by_status.iter().any(|entry| {
+        entry["status"] == "InProgress" && entry["total"].as_i64().is_some_and(|t| t >= 2)
+    }));
+
+    let by_team = dashboard["by_team"].as_array().expect("by_team");
+    assert!(by_team
+        .iter()
+        .any(|entry| entry["team_id"] == team_id.as_str()
+            && entry["total"].as_i64().unwrap_or(0) >= 1));
+
+    let by_technology = dashboard["by_technology"]
+        .as_array()
+        .expect("by_technology");
+    assert!(by_technology
+        .iter()
+        .any(|entry| entry["tech_id"] == tech_id.as_str()
+            && entry["total"].as_i64().unwrap_or(0) >= 1));
+
     Ok(())
 }

@@ -51,4 +51,5 @@ pub fn catalog_routes() -> Router<AppState> {
             "/api/technologies",
             get(handlers::list_technologies).post(handlers::create_technology),
         )
+        .route("/api/health-dashboard", get(handlers::get_health_dashboard))
 }
