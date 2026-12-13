@@ -7,17 +7,17 @@
 
 ## 2. US-021 — Aggregate Project + owner válido
 
-- [ ] 2.1 Implementar `Project` (create/rename/change_description/change_status/archive/assign_owner/link_*/unlink_*/is_archived) com RN-001 e DEC-011; verificar testes de transição e arquivamento
-- [ ] 2.2 Definir porta `ProjectRepository` (`save/find_by_id/delete/exists`); verificar compilação
-- [ ] 2.3 Criar DTOs `ProjectInDTO`/`ProjectOutDTO` (serde + ToSchema); verificar `cargo build -p api`
-- [ ] 2.4 Implementar `CreateProjectUseCase` validando owner via `UserDirectoryPort` (RN-002/DEC-013; fake nos testes); verificar teste de owner inválido/válido
-- [ ] 2.5 Implementar `UpdateProjectUseCase` + `ArchiveProjectUseCase` (evento `ProjectArchived` como struct, sem bus); verificar testes
-- [ ] 2.6 Implementar `ProjectSqlxRepository` (inclui Sets via join tables); verificar teste de integração quando `DATABASE_URL` disponível
-- [ ] 2.7 Definir `UserDirectoryPort` em `identity/domain/ports.rs` e implementar `SqlxUserDirectoryAdapter` em `identity/infrastructure` (consulta `users` sem expor entidade); verificar teste do adapter
-- [ ] 2.8 Criar migrations `projects`/`project_teams`/`project_techs`; verificar boot aplicando migrations (`cargo run -p api`)
-- [ ] 2.9 Expor `/api/projects` (POST/PUT/archive) protegido por `AuthUser` (admin+member), com `{errors:[...]}`; verificar teste de router (401 sem token)
-- [ ] 2.10 Anotar DTOs/handlers de Project com utoipa; verificar `cargo build -p api`
-- [ ] 2.11 Escrever unit + e2e de Project (arquivar RN-001, transições, owner, Period); verificar `cargo test -p api` e e2e
+- [x] 2.1 Implementar `Project` (create/rename/change_description/change_status/archive/assign_owner/link_*/unlink_*/is_archived) com RN-001 e DEC-011; verificar testes de transição e arquivamento
+- [x] 2.2 Definir porta `ProjectRepository` (`save/find_by_id/delete/exists`); verificar compilação
+- [x] 2.3 Criar DTOs `ProjectInDTO`/`ProjectOutDTO` (serde + ToSchema); verificar `cargo build -p api`
+- [x] 2.4 Implementar `CreateProjectUseCase` validando owner via `UserDirectoryPort` (RN-002/DEC-013; fake nos testes); verificar teste de owner inválido/válido
+- [x] 2.5 Implementar `UpdateProjectUseCase` + `ArchiveProjectUseCase` (evento `ProjectArchived` como struct, sem bus); verificar testes
+- [x] 2.6 Implementar `ProjectSqlxRepository` (inclui Sets via join tables); verificar teste de integração quando `DATABASE_URL` disponível
+- [x] 2.7 Definir `UserDirectoryPort` em `identity/domain/ports.rs` e implementar `SqlxUserDirectoryAdapter` em `identity/infrastructure` (consulta `users` sem expor entidade); verificar teste do adapter
+- [x] 2.8 Criar migrations `projects`/`project_teams`/`project_techs`; verificar boot aplicando migrations (`cargo run -p api`)
+- [x] 2.9 Expor `/api/projects` (POST/PUT/archive) protegido por `AuthUser` (admin+member), com `{errors:[...]}`; verificar teste de router (401 sem token)
+- [x] 2.10 Anotar DTOs/handlers de Project com utoipa; verificar `cargo build -p api`
+- [x] 2.11 Escrever unit + e2e de Project (arquivar RN-001, transições, owner, Period); verificar `cargo test -p api` e e2e
 
 ## 3. US-022 — Team + Member
 
