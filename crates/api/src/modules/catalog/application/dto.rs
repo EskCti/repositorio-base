@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::modules::catalog::domain::ports::{HealthDashboard, Page, ProjectSummary};
+use crate::modules::catalog::domain::ports::{HealthDashboard, Page, ProjectSummary, TeamSummary};
 use crate::modules::catalog::domain::{Member, Project, Team, Technology};
 
 /// Contrato de entrada da criação de projeto.
@@ -303,6 +303,24 @@ impl HealthDashboardOutDTO {
                     total: total.total,
                 })
                 .collect(),
+        }
+    }
+}
+
+/// Resumo de equipe para listagem.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct TeamSummaryOutDTO {
+    pub id: String,
+    pub name: String,
+    pub member_count: i64,
+}
+
+impl TeamSummaryOutDTO {
+    pub fn from_summary(summary: &TeamSummary) -> Self {
+        Self {
+            id: summary.id.to_string(),
+            name: summary.name.clone(),
+            member_count: summary.member_count,
         }
     }
 }

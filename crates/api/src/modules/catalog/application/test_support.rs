@@ -10,7 +10,8 @@ use uuid::Uuid;
 
 use crate::modules::catalog::domain::ports::{
     HealthDashboard, HealthReadRepository, Page, ProjectFilter, ProjectReadRepository,
-    ProjectRepository, ProjectSummary, TeamRepository, TechnologyRepository,
+    ProjectRepository, ProjectSummary, TeamReadRepository, TeamRepository, TeamSummary,
+    TechnologyRepository,
 };
 use crate::modules::catalog::domain::{
     Member, MemberEmail, MemberId, MemberName, MemberRole, OwnerId, Period, Project,
@@ -409,6 +410,46 @@ pub fn sample_project() -> Project {
         Some(Period::try_new(start, end).expect("valid period")),
         OwnerId::new_v4(),
     )
+}
+
+/// Repositório fake da listagem de equipes.
+#[derive(Clone, Default)]
+pub struct FakeTeamReadRepository {
+    summaries: Arc<Mutex<Vec<TeamSummary>>>,
+}
+
+impl FakeTeamReadRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_summaries(summaries: Vec<TeamSummary>) -> Self {
+        Self {
+            summaries: Arc::new(Mutex::new(summaries)),
+        }
+    }
+}
+
+#[async_trait]
+impl TeamReadRepository for FakeTeamReadRepository {
+    async fn list(&self) -> DomainResult<Vec<TeamSummary>> {
+        Ok(self.summaries.lock().expect("fake team read lock").clone())
+    }
+}
+
+pub fn team_read_repository(
+    repository: Arc<FakeTeamReadRepository>,
+) -> Arc<dyn TeamReadRepository> {
+    repository
+}
+
+/// Resumo de equipe de exemplo.
+pub fn sample_team_summary(name: &str, member_count: i64) -> TeamSummary {
+    TeamSummary {
+        id: Uuid::new_v4(),
+        name: name.to_string(),
+        member_count,
+    }
 }
 
 #[cfg(test)]

@@ -33,7 +33,10 @@ pub fn catalog_routes() -> Router<AppState> {
             "/api/projects/{id}/techs/{tech_id}",
             delete(handlers::unlink_project_technology),
         )
-        .route("/api/teams", post(handlers::create_team))
+        .route(
+            "/api/teams",
+            get(handlers::list_teams).post(handlers::create_team),
+        )
         .route(
             "/api/teams/{id}",
             get(handlers::get_team).put(handlers::update_team),
