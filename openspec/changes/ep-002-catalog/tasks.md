@@ -32,14 +32,14 @@
 
 ## 4. US-023 — Technology (catálogo global)
 
-- [ ] 4.1 Implementar `Technology` (create/rename/change_category, tag normalizada); verificar testes
-- [ ] 4.2 Definir porta `TechnologyRepository` (`find_by_tag`); verificar compilação
-- [ ] 4.3 Criar DTOs de Technology; verificar build
-- [ ] 4.4 Implementar `CreateTechnologyUseCase` com rejeição de duplicata global (DEC-016); verificar testes
-- [ ] 4.5 Implementar `TechnologySqlxRepository` (violação de unicidade → erro de domínio); verificar integração
-- [ ] 4.6 Criar migration `technologies` (tag UNIQUE); verificar boot
-- [ ] 4.7 Expor `/api/technologies` (GET/POST) protegido por `AuthUser` + utoipa; verificar testes de router (401 sem token)
-- [ ] 4.8 Unit + e2e de technologies; verificar `cargo test -p api`
+- [x] 4.1 Implementar `Technology` (create/rename/change_category, tag normalizada); verificar testes
+- [x] 4.2 Definir porta `TechnologyRepository` (`find_by_tag`); verificar compilação
+- [x] 4.3 Criar DTOs de Technology; verificar build
+- [x] 4.4 Implementar `CreateTechnologyUseCase` com rejeição de duplicata global (DEC-016); verificar testes
+- [x] 4.5 Implementar `TechnologySqlxRepository` (violação de unicidade → erro de domínio); verificar integração
+- [x] 4.6 Criar migration `technologies` (tag UNIQUE); verificar boot
+- [x] 4.7 Expor `/api/technologies` (GET/POST) protegido por `AuthUser` + utoipa; verificar testes de router (401 sem token)
+- [x] 4.8 Unit + e2e de technologies; verificar `cargo test -p api`
 
 ## 5. US-024 — Vínculos N:N idempotentes
 
