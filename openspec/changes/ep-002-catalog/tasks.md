@@ -43,9 +43,9 @@
 
 ## 5. US-024 — Vínculos N:N idempotentes
 
-- [ ] 5.1 Implementar use cases Link/Unlink Project↔Team/Tech idempotentes; verificar teste de idempotência
-- [ ] 5.2 Expor `POST/DELETE /api/projects/{id}/teams` e `/techs` protegido por `AuthUser` (204 no delete); verificar testes de router
-- [ ] 5.3 E2E de vínculos (vincular duas vezes não duplica; desvincular remove); verificar e2e
+- [x] 5.1 Implementar use cases Link/Unlink Project↔Team/Tech idempotentes; verificar teste de idempotência
+- [x] 5.2 Expor `POST/DELETE /api/projects/{id}/teams` e `/techs` protegido por `AuthUser` (204 no delete); verificar testes de router
+- [x] 5.3 E2E de vínculos (vincular duas vezes não duplica; desvincular remove); verificar e2e
 
 ## 6. US-025 — Listagem/filtro/paginação
 
