@@ -26,6 +26,8 @@ jsonwebtoken = { workspace = true }
 chrono = { workspace = true }
 rand = { workspace = true }
 utoipa = { workspace = true }
+redis = { version = "0.32", features = ["tokio-comp"] }
+reqwest = { version = "0.12", features = ["json"] }
 utoipa-swagger-ui = { workspace = true }
 opentelemetry = { workspace = true }
 opentelemetry_sdk = { workspace = true }
@@ -35,3 +37,4 @@ tracing-opentelemetry = { workspace = true }
 [dev-dependencies]
 tower = { workspace = true }
 http-body-util = { workspace = true }
+mock-protheus = { path = "../mock-protheus" }
