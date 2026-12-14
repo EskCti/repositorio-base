@@ -1,0 +1,293 @@
+//! E2E HTTP do BC-02 Showcase (EP-003) contra Postgres real.
+//!
+//! Roda quando `DATABASE_URL` está definido (docker compose `postgres` / CI).
+//! Sem a variável, o teste é ignorado com mensagem clara.
+
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{header, Method, Request, StatusCode};
+use axum::Router;
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+use api::modules::showcase::application::seed_showcase::SeedShowcaseUseCase;
+use api::modules::showcase::domain::ports::ShowcaseEntryRepository;
+use api::modules::showcase::infrastructure::ShowcaseSqlxRepository;
+
+fn request(method: Method, uri: &str, body: Option<&Value>, token: Option<&str>) -> Request<Body> {
+    let mut builder = Request::builder().method(method).uri(uri);
+    if let Some(token) = token {
+        builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    match body {
+        Some(body) => builder
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                serde_json::to_vec(body).expect("serialize body"),
+            ))
+            .expect("request"),
+        None => builder.body(Body::empty()).expect("request"),
+    }
+}
+
+async fn send(app: &Router, request: Request<Body>) -> (StatusCode, Value) {
+    let response = app.clone().oneshot(request).await.expect("response");
+    let status = response.status();
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("collect body")
+        .to_bytes();
+    let body = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    };
+    (status, body)
+}
+
+#[tokio::test]
+async fn showcase_http_flow() -> Result<(), Box<dyn std::error::Error>> {
+    let database_url = match std::env::var("DATABASE_URL") {
+        Ok(url) => url,
+        Err(_) => {
+            eprintln!("skipping showcase e2e: DATABASE_URL not set");
+            return Ok(());
+        }
+    };
+
+    let pool = sqlx::PgPool::connect(&database_url).await?;
+    sqlx::migrate!("../../migrations").run(&pool).await?;
+    sqlx::query("DELETE FROM showcase_entries")
+        .execute(&pool)
+        .await?;
+    sqlx::query("DELETE FROM project_techs")
+        .execute(&pool)
+        .await?;
+    sqlx::query("DELETE FROM project_teams")
+        .execute(&pool)
+        .await?;
+    sqlx::query("DELETE FROM projects").execute(&pool).await?;
+    sqlx::query("DELETE FROM technologies")
+        .execute(&pool)
+        .await?;
+    sqlx::query("DELETE FROM members").execute(&pool).await?;
+    sqlx::query("DELETE FROM teams").execute(&pool).await?;
+    sqlx::query("DELETE FROM users").execute(&pool).await?;
+
+    let state = api::AppState {
+        db: pool.clone(),
+        auth: api::config::AuthConfig {
+            jwt_secret: "e2e-test-secret-value-with-32-chars".into(),
+            jwt_ttl_minutes: 60,
+        },
+    };
+    let app = api::router(state);
+
+    // --- Seed idempotente das 20 ideias ---
+    let repository: Arc<dyn ShowcaseEntryRepository> =
+        Arc::new(ShowcaseSqlxRepository::new(pool.clone()));
+    let seed = SeedShowcaseUseCase::new(repository);
+    assert_eq!(seed.execute().await.expect("seed"), 20);
+    assert_eq!(seed.execute().await.expect("seed"), 20);
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM showcase_entries")
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(total, 20);
+
+    // --- Leitura pública sem token ---
+    let (status, page) = send(&app, request(Method::GET, "/api/showcase", None, None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["total"], 20);
+    assert_eq!(page["page"], 1);
+    assert_eq!(page["items"][0]["idea_number"], 1);
+    assert_eq!(page["items"][0]["release"], "R1");
+
+    let (status, filtered) = send(
+        &app,
+        request(Method::GET, "/api/showcase?release=MVP", None, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(filtered["total"], 1);
+    assert_eq!(filtered["items"][0]["idea_number"], 20);
+
+    let (status, filtered) = send(
+        &app,
+        request(Method::GET, "/api/showcase?status=Planned", None, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(filtered["total"], 20);
+
+    let (status, _) = send(
+        &app,
+        request(Method::GET, "/api/showcase?release=R9", None, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, detail) = send(&app, request(Method::GET, "/api/showcase/1", None, None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["idea_number"], 1);
+    assert_eq!(detail["status"], "Planned");
+
+    let (status, _) = send(&app, request(Method::GET, "/api/showcase/0", None, None)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = send(&app, request(Method::GET, "/api/showcase/21", None, None)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // --- Edição exige Bearer JWT (DEC-018) ---
+    let (status, _) = send(
+        &app,
+        request(
+            Method::PUT,
+            "/api/showcase/1",
+            Some(&json!({ "status": "Done" })),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // --- Registra usuário e obtém token ---
+    let email = format!("showcase-{}@example.com", uuid::Uuid::new_v4());
+    let (status, user) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/auth/register",
+            Some(&json!({
+                "name": "Showcase Owner",
+                "email": email,
+                "password": "OwnerPass123"
+            })),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let user_id = user["id"].as_str().expect("user id").to_string();
+
+    let (status, login) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/auth/login",
+            Some(&json!({ "email": email, "password": "OwnerPass123" })),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let token = login["token"].as_str().expect("token").to_string();
+
+    // --- Publicar sem link/README → 400 com lista completa ---
+    let (status, body) = send(
+        &app,
+        request(
+            Method::PUT,
+            "/api/showcase/1",
+            Some(&json!({ "status": "Done" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["errors"].as_array().expect("errors").len(), 2);
+
+    // --- Publicar com link + README → 200 Done ---
+    let (status, body) = send(
+        &app,
+        request(
+            Method::PUT,
+            "/api/showcase/1",
+            Some(&json!({
+                "status": "Done",
+                "demo_link": "https://demo.example.com/gateway",
+                "readme_md": "# Por que esta arquitetura?\n\nGateway em Rust."
+            })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "Done");
+    assert_eq!(body["demo_link"], "https://demo.example.com/gateway");
+
+    let (status, detail) = send(&app, request(Method::GET, "/api/showcase/1", None, None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["status"], "Done");
+    assert_eq!(
+        detail["readme_md"],
+        "# Por que esta arquitetura?\n\nGateway em Rust."
+    );
+
+    // --- project_ref inválido → 400 ---
+    let (status, body) = send(
+        &app,
+        request(
+            Method::PUT,
+            "/api/showcase/1",
+            Some(&json!({ "project_ref": uuid::Uuid::new_v4().to_string() })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["errors"][0], "project ref not found");
+
+    // --- Projeto válido no Catalog → 200 ---
+    let (status, project) = send(
+        &app,
+        request(
+            Method::POST,
+            "/api/projects",
+            Some(&json!({
+                "name": "Showcase Project",
+                "description": "linked project",
+                "owner_id": user_id
+            })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let project_id = project["id"].as_str().expect("project id").to_string();
+
+    let (status, body) = send(
+        &app,
+        request(
+            Method::PUT,
+            "/api/showcase/1",
+            Some(&json!({ "project_ref": project_id })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["project_ref"], project_id);
+
+    // --- Entrada inexistente → 404 (remove a ideia 20) ---
+    sqlx::query("DELETE FROM showcase_entries WHERE idea_number = 20")
+        .execute(&pool)
+        .await?;
+    let (status, _) = send(&app, request(Method::GET, "/api/showcase/20", None, None)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send(
+        &app,
+        request(
+            Method::PUT,
+            "/api/showcase/20",
+            Some(&json!({ "status": "Planned" })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    Ok(())
+}
