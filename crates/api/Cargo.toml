@@ -26,6 +26,11 @@ jsonwebtoken = { workspace = true }
 chrono = { workspace = true }
 rand = { workspace = true }
 utoipa = { workspace = true }
+utoipa-swagger-ui = { workspace = true }
+opentelemetry = { workspace = true }
+opentelemetry_sdk = { workspace = true }
+opentelemetry-otlp = { workspace = true }
+tracing-opentelemetry = { workspace = true }
 
 [dev-dependencies]
 tower = { workspace = true }
