@@ -1,8 +1,12 @@
 pub mod config;
 pub mod modules;
+pub mod openapi;
+pub mod telemetry;
 
+use axum::middleware;
 use axum::Router;
 use sqlx::PgPool;
+use tower_http::trace::TraceLayer;
 
 use crate::config::AuthConfig;
 
@@ -27,6 +31,10 @@ pub fn router(state: AppState) -> Router {
         .merge(modules::identity::interfaces::http::identity_routes())
         .merge(modules::catalog::interfaces::http::catalog_routes())
         .merge(modules::showcase::interfaces::http::showcase_routes())
+        .merge(openapi::routes())
+        .merge(telemetry::routes())
+        .layer(middleware::from_fn(telemetry::track_metrics))
+        .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
 

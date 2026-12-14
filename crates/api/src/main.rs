@@ -1,7 +1,6 @@
 use std::net::SocketAddr;
 
-use api::{config::Settings, router, AppState};
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use api::{config::Settings, router, telemetry, AppState};
 
 /// Migrações embutidas no binário (PEND-006: `sqlx::migrate!` no boot, sem
 /// `sqlx-cli` no runtime). O caminho é relativo ao `CARGO_MANIFEST_DIR`
@@ -12,12 +11,7 @@ static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
 
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
+    telemetry::init_tracing()?;
 
     let settings = Settings::from_env()?;
     let db = sqlx::PgPool::connect(&settings.database_url).await?;
