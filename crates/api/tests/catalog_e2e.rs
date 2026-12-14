@@ -87,6 +87,7 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
             jwt_secret: "e2e-test-secret-value-with-32-chars".into(),
             jwt_ttl_minutes: 60,
         },
+        gateway: api::modules::gateway::GatewayRuntime::default(),
     };
     let app = api::router(state);
 

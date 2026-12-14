@@ -23,6 +23,7 @@ fn test_app() -> Router {
             jwt_secret: "test-secret".into(),
             jwt_ttl_minutes: 60,
         },
+        gateway: api::modules::gateway::GatewayRuntime::default(),
     })
 }
 

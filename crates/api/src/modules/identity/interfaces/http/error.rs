@@ -1,4 +1,4 @@
-use axum::http::StatusCode;
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
@@ -36,6 +36,12 @@ pub enum ApiError {
     Unauthorized(Vec<String>),
     Forbidden(Vec<String>),
     NotFound(Vec<String>),
+    TooManyRequests {
+        errors: Vec<String>,
+        retry_after: u64,
+    },
+    BadGateway(Vec<String>),
+    ServiceUnavailable(Vec<String>),
     Internal,
 }
 
@@ -58,6 +64,24 @@ impl IntoResponse for ApiError {
             Self::Unauthorized(errors) => (StatusCode::UNAUTHORIZED, ErrorResponse { errors }),
             Self::Forbidden(errors) => (StatusCode::FORBIDDEN, ErrorResponse { errors }),
             Self::NotFound(errors) => (StatusCode::NOT_FOUND, ErrorResponse { errors }),
+            Self::TooManyRequests {
+                errors,
+                retry_after,
+            } => {
+                let mut response = (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    Json(ErrorResponse { errors }),
+                )
+                    .into_response();
+                if let Ok(value) = HeaderValue::from_str(&retry_after.to_string()) {
+                    response.headers_mut().insert(header::RETRY_AFTER, value);
+                }
+                return response;
+            }
+            Self::BadGateway(errors) => (StatusCode::BAD_GATEWAY, ErrorResponse { errors }),
+            Self::ServiceUnavailable(errors) => {
+                (StatusCode::SERVICE_UNAVAILABLE, ErrorResponse { errors })
+            }
             Self::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 ErrorResponse::single("internal error"),

@@ -9,6 +9,7 @@ use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 
 use crate::config::AuthConfig;
+use crate::modules::gateway::GatewayRuntime;
 
 /// Container de dependências compartilhado da aplicação.
 ///
@@ -19,6 +20,7 @@ use crate::config::AuthConfig;
 pub struct AppState {
     pub db: PgPool,
     pub auth: AuthConfig,
+    pub gateway: GatewayRuntime,
 }
 
 /// Monta o roteador raiz da API.
@@ -31,6 +33,7 @@ pub fn router(state: AppState) -> Router {
         .merge(modules::identity::interfaces::http::identity_routes())
         .merge(modules::catalog::interfaces::http::catalog_routes())
         .merge(modules::showcase::interfaces::http::showcase_routes())
+        .merge(modules::gateway::interfaces::http::gateway_routes())
         .merge(openapi::routes())
         .merge(telemetry::routes())
         .layer(middleware::from_fn(telemetry::track_metrics))
@@ -60,6 +63,7 @@ mod tests {
                 jwt_secret: "test-secret".into(),
                 jwt_ttl_minutes: 60,
             },
+            gateway: GatewayRuntime::default(),
         }
     }
 

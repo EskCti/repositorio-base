@@ -72,7 +72,9 @@ impl Modify for SecurityAddon {
         crate::modules::catalog::interfaces::http::handlers::list_teams,
         crate::modules::showcase::interfaces::http::handlers::list_showcase,
         crate::modules::showcase::interfaces::http::handlers::get_showcase_entry,
-        crate::modules::showcase::interfaces::http::handlers::update_showcase_entry
+        crate::modules::showcase::interfaces::http::handlers::update_showcase_entry,
+        crate::modules::gateway::interfaces::http::handlers::get_protheus_orders,
+        crate::modules::gateway::interfaces::http::handlers::get_protheus_customers
     ),
     components(schemas(
         crate::modules::identity::interfaces::http::error::ErrorResponse,
@@ -110,7 +112,12 @@ impl Modify for SecurityAddon {
         crate::modules::showcase::application::dto::ShowcaseEntryOutDTO,
         crate::modules::showcase::application::dto::ShowcaseCardDTO,
         crate::modules::showcase::application::dto::ShowcasePageOutDTO,
-        crate::modules::showcase::application::dto::ListShowcaseParams
+        crate::modules::showcase::application::dto::ListShowcaseParams,
+        crate::modules::gateway::application::dto::OrderItemOutDTO,
+        crate::modules::gateway::application::dto::OrderOutDTO,
+        crate::modules::gateway::application::dto::OrdersPageOutDTO,
+        crate::modules::gateway::application::dto::CustomerOutDTO,
+        crate::modules::gateway::application::dto::CustomersPageOutDTO
     )),
     modifiers(&SecurityAddon)
 )]
