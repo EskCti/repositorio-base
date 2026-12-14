@@ -2,6 +2,8 @@
 # Portfolio Hub — ambiente de desenvolvimento (RNF-014)
 #   docker compose up -d postgres redis
 #   docker compose --profile dev up -d mock-protheus
+# API local (cargo run -p api): MOCK_PROTHEUS_URL=http://localhost:4001,
+# REDIS_URL=redis://localhost:6379 (demais vars em .env.example).
 # Nenhum segredo real: apenas defaults locais (RNF-006).
 # ============================================================
 services:

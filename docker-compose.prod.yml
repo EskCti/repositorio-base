@@ -43,6 +43,10 @@ services:
       # Segredo JWT obrigatório no ambiente de produção (RNF-006).
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
+      MOCK_PROTHEUS_URL: ${MOCK_PROTHEUS_URL:-http://host.docker.internal:4001}
+      GATEWAY_RATE_LIMIT_MAX: ${GATEWAY_RATE_LIMIT_MAX:-60}
+      GATEWAY_RATE_LIMIT_WINDOW_SECONDS: ${GATEWAY_RATE_LIMIT_WINDOW_SECONDS:-60}
+      GATEWAY_CACHE_TTL_SECONDS: ${GATEWAY_CACHE_TTL_SECONDS:-30}
     depends_on:
       postgres:
         condition: service_healthy
