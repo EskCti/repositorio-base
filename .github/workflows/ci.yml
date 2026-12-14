@@ -54,6 +54,14 @@ jobs:
       - name: Test (inclui E2E de Identity contra Postgres)
         run: cargo test --workspace
 
+      - name: Upload observability trace artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: observability-trace
+          path: target/test-artifacts/observability-trace.jsonl
+          if-no-files-found: warn
+
       - name: Install cargo-llvm-cov
         run: cargo install cargo-llvm-cov --locked
 
