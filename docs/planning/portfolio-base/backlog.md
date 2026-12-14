@@ -658,6 +658,7 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 **Dependências**: EP-001, EP-002, EP-003
 **Release**: 1
 **OpenSpec**: `ep-004-enablers`
+**Status (2026-12-14)**: ✅ **Implementado** — US-040/US-041 concluídas; OpenSpec `ep-004-enablers` 14/14; `/docs` + `/api-docs/openapi.json`, `/metrics` Prometheus, tracing OTel opcional e artefato de trace no CI; cobertura ≥95% e memory-check PASS. MVP fechado.
 
 ### US-040: OpenAPI consolidado em `/docs`
 > Como recrutador/CTO, quero OpenAPI em `/docs`.
