@@ -36,6 +36,13 @@ pub trait TechnologyRepository: Send + Sync {
     async fn delete(&self, id: Uuid) -> DomainResult<()>;
 }
 
+/// Porta publicada pelo Catalog para validação de referências por ID
+/// (DEC-013). Outros BCs consultam existência sem acessar o aggregate `Project`.
+#[async_trait]
+pub trait ProjectLookupPort: Send + Sync {
+    async fn project_exists(&self, id: Uuid) -> DomainResult<bool>;
+}
+
 /// Página genérica de leitura (CQRS) do Catalog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page<T> {
