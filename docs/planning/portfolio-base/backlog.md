@@ -698,6 +698,17 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 
 ---
 
+## EP-101 [R1]: API Gateway (JWT/rate limit/cache)
+
+**Descrição**: módulo de vitrine R1 — Gateway autenticado para o Protheus mock com ACL, rate limit por usuário e cache de respostas GET.
+**BC/SD**: módulo de vitrine R1 (enabler técnico, não é BC do catálogo)
+**Dependências**: EP-000, EP-001, EP-004
+**Release**: R1 (pós-MVP)
+**OpenSpec**: `ep-101-gateway`
+**Status (2026-12-14)**: ✅ **Implementado** — endpoints `GET /api/gateway/protheus/{pedidos,clientes}` (Bearer JWT), ACL HTTP para `mock-protheus`, rate limit em janela fixa (`429` + `Retry-After`), cache GET com TTL (`X-Cache: HIT|MISS`, Redis ou in-memory), erros `502/503`, OpenAPI `/docs` e telemetria global; unitários + `gateway_e2e.rs` (sem Postgres/Redis externos).
+
+---
+
 ## Cobertura de RN nas tasks (RN-001..RN-009)
 
 | RN | Regra | Story(ies) | Task(s) que garantem |
