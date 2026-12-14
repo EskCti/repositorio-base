@@ -13,8 +13,11 @@ use crate::features::identity::presentation::pages::{
 #[cfg(target_arch = "wasm32")]
 use crate::features::identity::presentation::session_context::load_stored_session;
 use crate::features::identity::presentation::session_context::SessionContext;
+use crate::features::showcase::presentation::pages::{
+    ShowcaseDetailPage, ShowcaseEditPage, ShowcaseGalleryPage,
+};
 use crate::layouts::admin_shell::AdminShell;
-use crate::pages::{examples::ExamplesPage, placeholder::PlaceholderPage};
+use crate::pages::examples::ExamplesPage;
 
 #[component]
 pub fn App() -> impl IntoView {
@@ -54,7 +57,9 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/teams/new") view=TeamNewPage/>
                     <Route path=path!("/teams/:id/edit") view=TeamEditPage/>
                     <Route path=path!("/technologies") view=TechnologiesPage/>
-                    <Route path=path!("/showcase") view=|| view! { <PlaceholderPage title="Showcase"/> }/>
+                    <Route path=path!("/showcase") view=ShowcaseGalleryPage/>
+                    <Route path=path!("/showcase/:idea") view=ShowcaseDetailPage/>
+                    <Route path=path!("/showcase/:idea/edit") view=ShowcaseEditPage/>
 
                     // US-014 — Identity web admin
                     <Route path=path!("/login") view=LoginPage/>
