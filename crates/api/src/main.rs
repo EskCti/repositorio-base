@@ -34,9 +34,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    let gateway = api::modules::gateway::GatewayRuntime::from_settings(
+        settings.gateway.clone(),
+        settings.redis_url.as_deref(),
+    );
     let state = AppState {
         db,
         auth: settings.auth_config(),
+        gateway,
     };
     let app = router(state);
 
