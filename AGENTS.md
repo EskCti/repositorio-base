@@ -34,6 +34,7 @@ Fonte de verdade de planejamento/modelagem: `docs/planning/portfolio-base/` e
   runner dev `SHOWCASE_SEED_ON_BOOT=1`). O Catalog publica `ProjectLookupPort::project_exists`
   (`SqlxProjectLookupAdapter`). Web em `crates/web-leptos/src/features/showcase` (`/showcase`,
   `/showcase/{idea}` públicos; `/showcase/{idea}/edit` protegido).
+- **EP-004 Enablers implementado**: `crates/api/src/openapi` consolida OpenAPI (Identity/Catalog/Showcase + Bearer JWT) com Swagger UI em `/docs` e JSON em `/api-docs/openapi.json`; `crates/api/src/telemetry` expõe `/metrics` (Prometheus, contadores por método/rota/status + duração) e aplica tracing estruturado + OTLP opcional (`OTEL_EXPORTER_OTLP_ENDPOINT`) em 100% das rotas via middleware/TraceLayer. PEND-005 fechada com métricas manuais. Testes em `crates/api/tests/observability_e2e.rs` (artefato `target/test-artifacts/observability-trace.jsonl`).
 - Estrutura-alvo de módulos: `crates/api/src/modules/<bc>/{domain,application,infrastructure,interfaces}`.
 
 ## 3. Mapa de módulos
@@ -86,7 +87,7 @@ EP-000 é o gate inicial (`cargo test -p shared-kernel` + `GET /health`=200 + CI
   (`crates/api/src/main.rs`), **sem** `sqlx-cli` e **sem** macros `query!` compile-time.
   Queries de negócio usarão `sqlx::query` em runtime. O path é relativo a `CARGO_MANIFEST_DIR`
   (`crates/api`), apontando para `migrations/` da raiz.
-- **PEND-005 — métricas**: adiada para EP-004 (observability).
+- **PEND-005 — métricas**: resolvida no EP-004 com registry Prometheus manual em `crates/api/src/telemetry/metrics.rs` (contadores por método/rota/status e duração), sem `axum-prometheus`. OTLP opcional por `OTEL_EXPORTER_OTLP_ENDPOINT` (no-op sem endpoint).
 - **cargo-leptos 0.3+**: config do web em `[[workspace.metadata.leptos]]` na raiz; deps
   server-only do `web-leptos` ficam em `cfg(not(target_arch = "wasm32"))` e `uuid` usa
   feature `js` no wasm (senão o bundle hydrate não compila).

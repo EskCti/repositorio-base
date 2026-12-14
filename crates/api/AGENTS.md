@@ -24,6 +24,7 @@ migration `0006_showcase_entries.sql` e endpoints `GET /api/showcase`, `GET /api
 **públicos** e `PUT /api/showcase/{idea}` (Bearer via `AuthUser`, DEC-018). O Catalog publica
 `ProjectLookupPort::project_exists` (`SqlxProjectLookupAdapter`). A web admin está em
 `crates/web-leptos/src/features/{identity,catalog,showcase}`.
+**EP-004 Enablers** implementado em `openapi/` (OpenAPI consolidado + Swagger UI em `/docs`, JSON em `/api-docs/openapi.json`) e `telemetry/` (`/metrics` Prometheus com contadores por método/rota/status + duração, middleware de coleta e tracing OTel/OTLP opcional via `OTEL_EXPORTER_OTLP_ENDPOINT`; `TraceLayer` em todas as rotas). PEND-005 resolvida com métricas manuais.
 
 ## Stack e versões
 Rust 2021 · Axum 0.8 · Tokio · sqlx 0.8 (Postgres, runtime-tokio, migrate) · tracing ·
@@ -32,9 +33,11 @@ argon2 0.5 · jsonwebtoken 9 (HS256) · chrono · utoipa 5.
 ## Layout e alvo por BC
 ```
 src/
-├── main.rs            # boot: env, tracing, PgPool, migrate!, serve
-├── lib.rs             # AppState { db, auth } + router() + teste do /health
+├── main.rs            # boot: env, telemetry::init_tracing, PgPool, migrate!, seed, serve
+├── lib.rs             # AppState { db, auth } + router() (merge + middlewares) + teste do /health
 ├── config.rs          # Settings::from_env (DATABASE_URL, JWT_SECRET, JWT_TTL_MINUTES) + AuthConfig
+├── openapi/           # EP-004: agregador OpenAPI + Swagger UI (/docs, /api-docs/openapi.json)
+├── telemetry/         # EP-004: métricas Prometheus (/metrics), middleware e tracing OTel
 └── modules/
     ├── health/        # GET /health
     ├── identity/      # EP-001 (BC-03)
@@ -79,6 +82,7 @@ curl -fsS http://localhost:4000/health
   `sub/role/exp` (DEC-010). Hash/JWT ficam em `infrastructure`, atrás de `PasswordHasher`/`TokenIssuer`.
 - RBAC (`RbacPolicy`) é aplicado no handler e no use case — nunca no cliente (DEC-008/RN-006).
 - `AppState` é o container de dependências transversais; **não** injetar `Arc<dyn Repo>` por módulo.
+- `/docs`, `/api-docs/openapi.json`, `/metrics` e `/health` são públicos; métricas usam `MatchedPath` (fallback `unmatched`) para baixa cardinalidade.
 - Domínio sem Axum/sqlx; adapters vivem em `infrastructure/`.
 
 ## Limites
