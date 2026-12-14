@@ -25,6 +25,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     MIGRATOR.run(&db).await?;
     tracing::info!("migrations applied");
 
+    if std::env::var("SHOWCASE_SEED_ON_BOOT").ok().as_deref() == Some("1") {
+        use std::sync::Arc;
+
+        use api::modules::showcase::application::seed_showcase::SeedShowcaseUseCase;
+        use api::modules::showcase::domain::ports::ShowcaseEntryRepository;
+        use api::modules::showcase::infrastructure::ShowcaseSqlxRepository;
+
+        let repository: Arc<dyn ShowcaseEntryRepository> =
+            Arc::new(ShowcaseSqlxRepository::new(db.clone()));
+        match SeedShowcaseUseCase::new(repository).execute().await {
+            Ok(count) => tracing::info!(count, "showcase seed applied"),
+            Err(errors) => tracing::error!(?errors, "showcase seed failed"),
+        }
+    }
+
     let state = AppState {
         db,
         auth: settings.auth_config(),
