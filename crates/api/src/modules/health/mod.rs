@@ -6,6 +6,12 @@ pub fn routes() -> Router<AppState> {
     Router::new().route("/health", get(health))
 }
 
-async fn health() -> Json<serde_json::Value> {
+#[utoipa::path(
+    tag = "health",
+    get,
+    path = "/health",
+    responses((status = 200, description = "Status da API"))
+)]
+pub async fn health() -> Json<serde_json::Value> {
     Json(json!({ "status": "ok" }))
 }
