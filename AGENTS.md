@@ -35,6 +35,7 @@ Fonte de verdade de planejamento/modelagem: `docs/planning/portfolio-base/` e
   (`SqlxProjectLookupAdapter`). Web em `crates/web-leptos/src/features/showcase` (`/showcase`,
   `/showcase/{idea}` públicos; `/showcase/{idea}/edit` protegido).
 - **EP-004 Enablers implementado**: `crates/api/src/openapi` consolida OpenAPI (Identity/Catalog/Showcase + Bearer JWT) com Swagger UI em `/docs` e JSON em `/api-docs/openapi.json`; `crates/api/src/telemetry` expõe `/metrics` (Prometheus, contadores por método/rota/status + duração) e aplica tracing estruturado + OTLP opcional (`OTEL_EXPORTER_OTLP_ENDPOINT`) em 100% das rotas via middleware/TraceLayer. PEND-005 fechada com métricas manuais. Testes em `crates/api/tests/observability_e2e.rs` (artefato `target/test-artifacts/observability-trace.jsonl`).
+- **EP-101 Gateway (R1) implementado**: `crates/api/src/modules/gateway` expõe `GET /api/gateway/protheus/pedidos` e `/clientes` com Bearer JWT (`AuthUser`), ACL HTTP para o `mock-protheus` (`MOCK_PROTHEUS_URL`), rate limit em janela fixa por `sub` (`429` + `Retry-After`), cache GET com TTL (`X-Cache: HIT|MISS`, Redis via `REDIS_URL` ou fallback in-memory) e erros `502/503` no envelope `{errors:[...]}`. Rotas registradas no OpenAPI `/docs` e observadas pela telemetria global. Config em `.env.example`; e2e em `crates/api/tests/gateway_e2e.rs`.
 - Estrutura-alvo de módulos: `crates/api/src/modules/<bc>/{domain,application,infrastructure,interfaces}`.
 
 ## 3. Mapa de módulos
