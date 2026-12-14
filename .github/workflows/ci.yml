@@ -74,7 +74,7 @@ jobs:
       - name: Coverage gate — identity+catalog+showcase domain+application ≥95%
         run: >-
           cargo llvm-cov -p api --lib --summary-only --fail-under-lines 95
-          --ignore-filename-regex '(identity|catalog|showcase)/(infrastructure|interfaces)'
+          --ignore-filename-regex '(identity|catalog|showcase|gateway)/(infrastructure|interfaces)'
 
   build-images:
     name: build docker images
