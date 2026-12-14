@@ -537,6 +537,7 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 **Release**: 1
 **Módulo**: `crates/api/src/modules/showcase`
 **OpenSpec**: `ep-003-showcase`
+**Status (2026-12-14)**: ✅ **Implementado (backend + web)** — US-030..US-033 concluídas; OpenSpec `ep-003-showcase` 28/28; cobertura domain+application no gate de CI 97,79%; memory-check (LeakSanitizer) PASS. Próximo: EP-004 Enablers.
 
 ### US-030: Seed das 20 ideias
 > Como dono, quero o dataset das 20 ideias idempotente.

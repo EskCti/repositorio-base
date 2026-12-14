@@ -26,7 +26,14 @@ Fonte de verdade de planejamento/modelagem: `docs/planning/portfolio-base/` e
   endpoints `/api/projects*`, `/api/teams*`, `/api/technologies*`, `/api/health-dashboard`; migrations
   `0003`..`0005`) e web admin em `crates/web-leptos/src/features/catalog` (dashboard, projetos,
   equipes, tecnologias).
-- **Showcase pendente** (EP-003).
+- **EP-003 Showcase implementado (backend + web)**: `crates/api/src/modules/showcase`
+  (VOs/aggregate `ShowcaseEntry`, `ShowcaseEntryRepository`/`ShowcaseReadRepository`,
+  `SeedShowcaseUseCase` com `seed/ideas.json`, `UpdateShowcaseEntryUseCase`, queries públicas,
+  endpoints `GET /api/showcase`, `GET /api/showcase/{idea}` **públicos** e
+  `PUT /api/showcase/{idea}` com `AuthUser`; migration `0006_showcase_entries.sql`;
+  runner dev `SHOWCASE_SEED_ON_BOOT=1`). O Catalog publica `ProjectLookupPort::project_exists`
+  (`SqlxProjectLookupAdapter`). Web em `crates/web-leptos/src/features/showcase` (`/showcase`,
+  `/showcase/{idea}` públicos; `/showcase/{idea}/edit` protegido).
 - Estrutura-alvo de módulos: `crates/api/src/modules/<bc>/{domain,application,infrastructure,interfaces}`.
 
 ## 3. Mapa de módulos
@@ -84,6 +91,8 @@ EP-000 é o gate inicial (`cargo test -p shared-kernel` + `GET /health`=200 + CI
   server-only do `web-leptos` ficam em `cfg(not(target_arch = "wasm32"))` e `uuid` usa
   feature `js` no wasm (senão o bundle hydrate não compila).
 - **Mock Protheus**: crate isolado, sobe com `docker compose --profile dev up -d mock-protheus`.
+- **Seed Showcase**: `seed/ideas.json` (20 ideias, `idea_number` 1..20 único) é aplicado no boot
+  quando `SHOWCASE_SEED_ON_BOOT=1` via upsert idempotente por `idea_number` (`ON CONFLICT`).
 - **Identity/JWT**: `Settings::from_env` exige `JWT_SECRET` (sem default silencioso) e lê
   `JWT_TTL_MINUTES` (default 60). Claims `sub/role/exp` (DEC-010). Argon2/JWT vivem na infra,
   atrás das portas `PasswordHasher`/`TokenIssuer`; RBAC (`RbacPolicy`) é aplicado no handler/use case.

@@ -16,7 +16,14 @@ interfaces): aggregates `Project`/`Team`/`Technology`, VOs, portas de escrita/le
 e endpoints `/api/projects*`, `/api/teams*`, `/api/technologies*`, `/api/health-dashboard` (Bearer via
 `AuthUser`, DEC-018), com migrations `0003_catalog_projects`, `0004_catalog_teams` e
 `0005_catalog_technologies`. A validação de owner usa o `UserDirectoryPort` publicado pelo Identity
-(DEC-013). Showcase entra no EP-003; a web admin está em `crates/web-leptos/src/features/{identity,catalog}`.
+(DEC-013).
+**EP-003 Showcase (backend)** implementado em `modules/showcase` (domain/application/infrastructure/
+interfaces): VOs + aggregate `ShowcaseEntry` (DEC-014), portas de escrita/leitura, adapters sqlx,
+seed idempotente (`seed/ideas.json`, `SeedShowcaseUseCase`, runner `SHOWCASE_SEED_ON_BOOT=1`),
+migration `0006_showcase_entries.sql` e endpoints `GET /api/showcase`, `GET /api/showcase/{idea}`
+**públicos** e `PUT /api/showcase/{idea}` (Bearer via `AuthUser`, DEC-018). O Catalog publica
+`ProjectLookupPort::project_exists` (`SqlxProjectLookupAdapter`). A web admin está em
+`crates/web-leptos/src/features/{identity,catalog,showcase}`.
 
 ## Stack e versões
 Rust 2021 · Axum 0.8 · Tokio · sqlx 0.8 (Postgres, runtime-tokio, migrate) · tracing ·
@@ -35,10 +42,15 @@ src/
     │   ├── application/   # DTOs, use cases, queries, fakes de teste
     │   ├── infrastructure/# UserSqlxRepository, Argon2Hasher, JwtTokenIssuer, SqlxUserDirectoryAdapter
     │   └── interfaces/http# routes, handlers, AuthUser (extractor), ApiError
-    └── catalog/       # EP-002 (BC-01)
-        ├── domain/        # Project/Team/Technology, VOs, ports, events
-        ├── application/   # DTOs, use cases, queries (list/dashboard), fakes
-        ├── infrastructure/# repos sqlx (project/team/technology + read models)
+    ├── catalog/       # EP-002 (BC-01)
+    │   ├── domain/        # Project/Team/Technology, VOs, ports (inclui ProjectLookupPort), events
+    │   ├── application/   # DTOs, use cases, queries (list/dashboard), fakes
+    │   ├── infrastructure/# repos sqlx (project/team/technology + read models + project lookup)
+    │   └── interfaces/http# routes, handlers, utoipa
+    └── showcase/      # EP-003 (BC-02)
+        ├── domain/        # ShowcaseEntry, VOs, ports, events (ShowcaseEntryPublished)
+        ├── application/   # DTOs, Seed/Update use cases, queries (list/get), fakes
+        ├── infrastructure/# ShowcaseSqlxRepository, ShowcaseReadSqlxRepository
         └── interfaces/http# routes, handlers, utoipa
 ```
 
