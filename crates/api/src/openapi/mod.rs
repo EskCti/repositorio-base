@@ -74,7 +74,11 @@ impl Modify for SecurityAddon {
         crate::modules::showcase::interfaces::http::handlers::get_showcase_entry,
         crate::modules::showcase::interfaces::http::handlers::update_showcase_entry,
         crate::modules::gateway::interfaces::http::handlers::get_protheus_orders,
-        crate::modules::gateway::interfaces::http::handlers::get_protheus_customers
+        crate::modules::gateway::interfaces::http::handlers::get_protheus_customers,
+        crate::modules::bulk::interfaces::http::handlers::create_bulk_job,
+        crate::modules::bulk::interfaces::http::handlers::list_bulk_jobs,
+        crate::modules::bulk::interfaces::http::handlers::get_bulk_job,
+        crate::modules::bulk::interfaces::http::handlers::list_bulk_job_errors
     ),
     components(schemas(
         crate::modules::identity::interfaces::http::error::ErrorResponse,
@@ -117,7 +121,15 @@ impl Modify for SecurityAddon {
         crate::modules::gateway::application::dto::OrderOutDTO,
         crate::modules::gateway::application::dto::OrdersPageOutDTO,
         crate::modules::gateway::application::dto::CustomerOutDTO,
-        crate::modules::gateway::application::dto::CustomersPageOutDTO
+        crate::modules::gateway::application::dto::CustomersPageOutDTO,
+        crate::modules::bulk::application::dto::BulkUploadForm,
+        crate::modules::bulk::application::dto::BulkJobOutDTO,
+        crate::modules::bulk::application::dto::BulkJobCreatedOutDTO,
+        crate::modules::bulk::application::dto::BulkJobPageOutDTO,
+        crate::modules::bulk::application::dto::BulkRowErrorOutDTO,
+        crate::modules::bulk::application::dto::BulkRowErrorPageOutDTO,
+        crate::modules::bulk::application::dto::ListBulkJobsParams,
+        crate::modules::bulk::application::dto::ListBulkJobErrorsParams
     )),
     modifiers(&SecurityAddon)
 )]
@@ -203,6 +215,9 @@ mod tests {
             "/api/health-dashboard",
             "/api/showcase",
             "/api/showcase/{idea}",
+            "/api/bulk/jobs",
+            "/api/bulk/jobs/{id}",
+            "/api/bulk/jobs/{id}/errors",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -219,6 +234,31 @@ mod tests {
             .expect("security array")
             .iter()
             .any(|entry| entry.get("bearer_auth").is_some()));
+
+        for path in [
+            "/api/bulk/jobs",
+            "/api/bulk/jobs/{id}",
+            "/api/bulk/jobs/{id}/errors",
+        ] {
+            let methods = paths[path].as_object().expect("bulk path object");
+            for operation in methods.values() {
+                let security = operation["security"]
+                    .as_array()
+                    .expect("bulk security array");
+                assert!(security
+                    .iter()
+                    .any(|entry| entry.get("bearer_auth").is_some()));
+            }
+        }
+        let upload = &paths["/api/bulk/jobs"]["post"];
+        let media = &upload["requestBody"]["content"]["multipart/form-data"];
+        assert_eq!(media["schema"]["type"], "object");
+        assert_eq!(media["schema"]["properties"]["file"]["type"], "string");
+        assert_eq!(media["schema"]["properties"]["file"]["format"], "binary");
+        assert_eq!(media["schema"]["required"][0], "file");
+        assert!(json["components"]["schemas"]["BulkJobOutDTO"].is_object());
+        assert!(json["components"]["schemas"]["BulkJobCreatedOutDTO"].is_object());
+        assert!(json["components"]["schemas"]["BulkRowErrorPageOutDTO"].is_object());
     }
 
     #[test]

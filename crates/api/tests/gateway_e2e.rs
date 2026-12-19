@@ -52,6 +52,7 @@ fn build_app(mock_url: String, settings: GatewaySettings) -> Router {
             mock_protheus_url: mock_url,
             ..settings
         }),
+        bulk: api::modules::bulk::BulkRuntime::default(),
     })
 }
 

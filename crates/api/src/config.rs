@@ -30,6 +30,44 @@ impl Default for GatewaySettings {
     }
 }
 
+/// Configuração do módulo Bulk Process (EP-102).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BulkSettings {
+    pub max_file_bytes: usize,
+    pub max_rows: usize,
+    pub worker_concurrency: usize,
+    pub sync_processing: bool,
+}
+
+impl Default for BulkSettings {
+    fn default() -> Self {
+        Self {
+            max_file_bytes: 10 * 1024 * 1024,
+            max_rows: 100_000,
+            worker_concurrency: 2,
+            sync_processing: false,
+        }
+    }
+}
+
+impl BulkSettings {
+    fn from_env() -> Result<Self, String> {
+        let defaults = Self::default();
+        Ok(Self {
+            max_file_bytes: parse_env_positive_usize(
+                "BULK_MAX_FILE_BYTES",
+                defaults.max_file_bytes,
+            )?,
+            max_rows: parse_env_positive_usize("BULK_MAX_ROWS", defaults.max_rows)?,
+            worker_concurrency: parse_env_positive_usize(
+                "BULK_WORKER_CONCURRENCY",
+                defaults.worker_concurrency,
+            )?,
+            sync_processing: parse_env_bool("BULK_SYNC_PROCESSING", defaults.sync_processing)?,
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub bind_addr: String,
@@ -38,6 +76,7 @@ pub struct Settings {
     pub jwt_secret: String,
     pub jwt_ttl_minutes: i64,
     pub gateway: GatewaySettings,
+    pub bulk: BulkSettings,
 }
 
 fn parse_env_u32(key: &str, default: u32) -> Result<u32, String> {
@@ -54,6 +93,33 @@ fn parse_env_u64(key: &str, default: u64) -> Result<u64, String> {
         Ok(raw) => raw
             .parse::<u64>()
             .map_err(|_| format!("{key} must be an integer")),
+        Err(_) => Ok(default),
+    }
+}
+
+fn parse_env_positive_usize(key: &str, default: usize) -> Result<usize, String> {
+    match env::var(key) {
+        Ok(raw) => {
+            let value = raw
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| format!("{key} must be an integer"))?;
+            if value == 0 {
+                return Err(format!("{key} must be greater than zero"));
+            }
+            Ok(value)
+        }
+        Err(_) => Ok(default),
+    }
+}
+
+fn parse_env_bool(key: &str, default: bool) -> Result<bool, String> {
+    match env::var(key) {
+        Ok(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" => Ok(true),
+            "false" | "0" => Ok(false),
+            _ => Err(format!("{key} must be a boolean")),
+        },
         Err(_) => Ok(default),
     }
 }
@@ -93,6 +159,8 @@ impl Settings {
             cache_ttl_seconds: parse_env_u64("GATEWAY_CACHE_TTL_SECONDS", 30)?,
         };
 
+        let bulk = BulkSettings::from_env()?;
+
         Ok(Self {
             bind_addr: env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:4000".into()),
             database_url,
@@ -100,6 +168,7 @@ impl Settings {
             jwt_secret,
             jwt_ttl_minutes,
             gateway,
+            bulk,
         })
     }
 
@@ -134,6 +203,10 @@ mod tests {
             "GATEWAY_RATE_LIMIT_MAX",
             "GATEWAY_RATE_LIMIT_WINDOW_SECONDS",
             "GATEWAY_CACHE_TTL_SECONDS",
+            "BULK_MAX_FILE_BYTES",
+            "BULK_MAX_ROWS",
+            "BULK_WORKER_CONCURRENCY",
+            "BULK_SYNC_PROCESSING",
         ];
         let previous: Vec<(&str, Option<String>)> =
             keys.iter().map(|key| (*key, env::var(key).ok())).collect();
@@ -150,6 +223,7 @@ mod tests {
         assert_eq!(settings.jwt_ttl_minutes, 60);
         assert!(settings.redis_url.is_none());
         assert_eq!(settings.gateway, GatewaySettings::default());
+        assert_eq!(settings.bulk, BulkSettings::default());
         assert_eq!(settings.auth_config().jwt_secret, "top-secret");
         assert_eq!(settings.auth_config().jwt_ttl_minutes, 60);
 
@@ -169,6 +243,53 @@ mod tests {
         assert_eq!(settings.gateway.rate_limit_max, 10);
         assert_eq!(settings.gateway.rate_limit_window_seconds, 30);
         assert_eq!(settings.gateway.cache_ttl_seconds, 5);
+
+        env::set_var("BULK_MAX_FILE_BYTES", "2048");
+        env::set_var("BULK_MAX_ROWS", "500");
+        env::set_var("BULK_WORKER_CONCURRENCY", "4");
+        env::set_var("BULK_SYNC_PROCESSING", "true");
+        let settings = Settings::from_env().expect("settings with bulk envs");
+        assert_eq!(settings.bulk.max_file_bytes, 2048);
+        assert_eq!(settings.bulk.max_rows, 500);
+        assert_eq!(settings.bulk.worker_concurrency, 4);
+        assert!(settings.bulk.sync_processing);
+
+        env::set_var("BULK_SYNC_PROCESSING", "0");
+        assert!(!Settings::from_env().unwrap().bulk.sync_processing);
+        env::set_var("BULK_SYNC_PROCESSING", "maybe");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "BULK_SYNC_PROCESSING must be a boolean"
+        );
+        env::set_var("BULK_SYNC_PROCESSING", "false");
+        env::set_var("BULK_MAX_FILE_BYTES", "bad");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "BULK_MAX_FILE_BYTES must be an integer"
+        );
+        env::set_var("BULK_MAX_FILE_BYTES", "0");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "BULK_MAX_FILE_BYTES must be greater than zero"
+        );
+        env::set_var("BULK_MAX_FILE_BYTES", "2048");
+        env::set_var("BULK_MAX_ROWS", "0");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "BULK_MAX_ROWS must be greater than zero"
+        );
+        env::set_var("BULK_MAX_ROWS", "500");
+        env::set_var("BULK_WORKER_CONCURRENCY", "0");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "BULK_WORKER_CONCURRENCY must be greater than zero"
+        );
+        env::set_var("BULK_WORKER_CONCURRENCY", "4");
+        env::set_var("BULK_MAX_ROWS", "bad");
+        env::set_var("BULK_WORKER_CONCURRENCY", "bad");
+        env::set_var("BULK_MAX_FILE_BYTES", "2048");
+        env::set_var("BULK_MAX_ROWS", "500");
+        env::set_var("BULK_WORKER_CONCURRENCY", "4");
 
         env::set_var("GATEWAY_RATE_LIMIT_MAX", "not-a-number");
         assert_eq!(

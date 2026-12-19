@@ -1,3 +1,4 @@
+pub mod bulk;
 pub mod catalog;
 pub mod gateway;
 pub mod health;

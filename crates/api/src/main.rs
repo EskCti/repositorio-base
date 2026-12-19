@@ -38,10 +38,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         settings.gateway.clone(),
         settings.redis_url.as_deref(),
     );
+    let bulk = api::modules::bulk::BulkRuntime::from_pool(settings.bulk.clone(), db.clone());
+    if let Some(runner) = &bulk.runner {
+        match runner.recover_interrupted().await {
+            Ok(count) => tracing::info!(count, "bulk interrupted jobs recovered"),
+            Err(errors) => tracing::error!(?errors, "bulk recovery failed"),
+        }
+    }
     let state = AppState {
         db,
         auth: settings.auth_config(),
         gateway,
+        bulk,
     };
     let app = router(state);
 

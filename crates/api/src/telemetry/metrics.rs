@@ -26,11 +26,30 @@ struct MetricValue {
 #[derive(Debug, Default)]
 pub struct MetricsRegistry {
     counters: Mutex<BTreeMap<MetricKey, MetricValue>>,
+    bulk_jobs: Mutex<BTreeMap<String, u64>>,
+    bulk_rows: Mutex<BTreeMap<String, u64>>,
 }
 
 impl MetricsRegistry {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn record_bulk_job(&self, status: &str) {
+        let mut guard = self
+            .bulk_jobs
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *guard.entry(status.to_string()).or_default() += 1;
+    }
+
+    pub fn record_bulk_rows(&self, success: u64, error: u64) {
+        let mut guard = self
+            .bulk_rows
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *guard.entry("success".to_string()).or_default() += success;
+        *guard.entry("error".to_string()).or_default() += error;
     }
 
     pub fn record(&self, method: &str, route: &str, status: u16, duration: Duration) {
@@ -85,11 +104,49 @@ impl MetricsRegistry {
                 value.requests
             ));
         }
+        drop(guard);
+
+        let bulk_jobs = self
+            .bulk_jobs
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        output.push_str("# HELP bulk_jobs_total Total bulk jobs by final status.\n");
+        output.push_str("# TYPE bulk_jobs_total counter\n");
+        for (status, count) in bulk_jobs.iter() {
+            output.push_str(&format!(
+                "bulk_jobs_total{{status=\"{}\"}} {}\n",
+                escape_label(status),
+                count
+            ));
+        }
+        drop(bulk_jobs);
+
+        let bulk_rows = self
+            .bulk_rows
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        output.push_str("# HELP bulk_rows_processed_total Total bulk rows processed by result.\n");
+        output.push_str("# TYPE bulk_rows_processed_total counter\n");
+        for (result, count) in bulk_rows.iter() {
+            output.push_str(&format!(
+                "bulk_rows_processed_total{{result=\"{}\"}} {}\n",
+                escape_label(result),
+                count
+            ));
+        }
         output
     }
 
     pub fn reset(&self) {
         self.counters
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clear();
+        self.bulk_jobs
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clear();
+        self.bulk_rows
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
             .clear();
@@ -116,6 +173,16 @@ pub fn record(method: &str, route: &str, status: u16, duration: Duration) {
 
 pub fn render() -> String {
     REGISTRY.render()
+}
+
+/// Incrementa `bulk_jobs_total` para o status final informado.
+pub fn record_bulk_job(status: &str) {
+    REGISTRY.record_bulk_job(status);
+}
+
+/// Incrementa `bulk_rows_processed_total` para linhas válidas e inválidas.
+pub fn record_bulk_rows(success: i64, error: i64) {
+    REGISTRY.record_bulk_rows(success.max(0) as u64, error.max(0) as u64);
 }
 
 /// Limpa os contadores globais (isola testes).
@@ -188,6 +255,43 @@ mod tests {
         registry.reset();
         let empty = registry.render();
         assert!(!empty.contains("http_requests_total{"));
+    }
+
+    #[test]
+    fn bulk_metrics_record_render_and_reset() {
+        let registry = MetricsRegistry::new();
+        registry.record_bulk_job("Completed");
+        registry.record_bulk_job("Completed");
+        registry.record_bulk_job("CompletedWithErrors");
+        registry.record_bulk_job("Failed");
+        registry.record_bulk_rows(5, 2);
+        registry.record_bulk_rows(1, 0);
+
+        let output = registry.render();
+        assert!(output.contains("# TYPE bulk_jobs_total counter"));
+        assert!(output.contains("# TYPE bulk_rows_processed_total counter"));
+        assert!(output.contains("bulk_jobs_total{status=\"Completed\"} 2"));
+        assert!(output.contains("bulk_jobs_total{status=\"CompletedWithErrors\"} 1"));
+        assert!(output.contains("bulk_jobs_total{status=\"Failed\"} 1"));
+        assert!(output.contains("bulk_rows_processed_total{result=\"success\"} 6"));
+        assert!(output.contains("bulk_rows_processed_total{result=\"error\"} 2"));
+
+        registry.reset();
+        let empty = registry.render();
+        assert!(!empty.contains("bulk_jobs_total{"));
+        assert!(!empty.contains("bulk_rows_processed_total{"));
+    }
+
+    #[test]
+    fn global_bulk_metrics_round_trip() {
+        reset();
+        record_bulk_job("Completed");
+        record_bulk_rows(3, 1);
+        let output = render();
+        assert!(output.contains("bulk_jobs_total{status=\"Completed\"} 1"));
+        assert!(output.contains("bulk_rows_processed_total{result=\"success\"} 3"));
+        assert!(output.contains("bulk_rows_processed_total{result=\"error\"} 1"));
+        reset();
     }
 
     #[test]
