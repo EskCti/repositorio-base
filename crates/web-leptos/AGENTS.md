@@ -15,6 +15,10 @@ Bootstrap + **shell admin** (sidebar colapsável, topbar, rodapé) com Tailwind 
 - **EP-003 Showcase (US-033)**: `/showcase`, `/showcase/:idea` (públicos) e
   `/showcase/:idea/edit` (protegido por `RequireAuth`) em `features/showcase`
   (server fns + `ApiResponse`, erros `{errors:[...]}`).
+- **EP-102 Bulk Process (R1)**: `/bulk` (upload multipart with `FileReader` wasm + listagem
+  paginada/filtro) e `/bulk/:id` (detalhe com polling de 2s enquanto `Pending`/`Processing` e
+  tabela paginada de erros), protegidos por `RequireAuth`, em `features/bulk`; item
+  "Processamento em Lote" no menu.
 - `/examples` (placeholder).
 - Config: `API_BASE_URL` (default `http://localhost:4000`) em `shared/config.rs`.
 
@@ -33,7 +37,8 @@ src/
 ├── features/
 │   ├── identity/    # EP-001: domain/application/infrastructure/presentation
 │   ├── catalog/     # EP-002: domain/application/infrastructure/presentation
-│   └── showcase/    # EP-003: domain/application/infrastructure/presentation
+│   ├── showcase/    # EP-003: domain/application/infrastructure/presentation
+│   └── bulk/        # EP-102: domain/application/infrastructure/presentation
 └── shared/          # config (API_BASE_URL), shell_navigation
 style/main.css       # Tailwind v4 (input)
 ```

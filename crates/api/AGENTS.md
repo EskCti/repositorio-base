@@ -25,6 +25,7 @@ migration `0006_showcase_entries.sql` e endpoints `GET /api/showcase`, `GET /api
 `ProjectLookupPort::project_exists` (`SqlxProjectLookupAdapter`). A web admin está em
 `crates/web-leptos/src/features/{identity,catalog,showcase}`.
 **EP-101 Gateway (R1)** implementado em `modules/gateway` (domain/application/infrastructure/interfaces): endpoints `GET /api/gateway/protheus/pedidos` e `/clientes` com Bearer JWT (`AuthUser`), ACL HTTP para o Protheus mock (`HttpProtheusAdapter`), rate limit em janela fixa por usuário (`GatewayStore` Redis via `REDIS_URL` ou `InMemoryGatewayStore`), cache GET com TTL e header `X-Cache`, erros `429/502/503` no `ApiError` compartilhado. Config `GatewaySettings`/`GatewayRuntime` no `AppState`; e2e `gateway_e2e.rs` sobe o mock em porta efêmera.
+**EP-102 Bulk Process (R1)** implementado em `modules/bulk` (domain/application/infrastructure/interfaces): VOs, `BulkJob`/`BulkOrder`/`BulkRowError`, parsers streaming CSV/XML, repositórios sqlx (migration `0007_bulk_jobs.sql`), use cases `Create/Get/List/ListErrors/ProcessBulkJob`, runner `TokioBulkJobRunner` (semáforo, sync mode, recovery no boot) e endpoints `POST/GET /api/bulk/jobs`, `GET /api/bulk/jobs/{id}`, `GET /api/bulk/jobs/{id}/errors` com Bearer JWT, multipart (`DefaultBodyLimit` + `ApiError::PayloadTooLarge` 413), OpenAPI e métricas `bulk_jobs_total`/`bulk_rows_processed_total`. Config `BulkSettings`/`BulkRuntime` (`BULK_MAX_FILE_BYTES`, `BULK_MAX_ROWS`, `BULK_WORKER_CONCURRENCY`, `BULK_SYNC_PROCESSING`); e2e `bulk_e2e.rs`.
 **EP-004 Enablers** implementado em `openapi/` (OpenAPI consolidado + Swagger UI em `/docs`, JSON em `/api-docs/openapi.json`) e `telemetry/` (`/metrics` Prometheus com contadores por método/rota/status + duração, middleware de coleta e tracing OTel/OTLP opcional via `OTEL_EXPORTER_OTLP_ENDPOINT`; `TraceLayer` em todas as rotas). PEND-005 resolvida com métricas manuais.
 
 ## Stack e versões
@@ -56,11 +57,16 @@ src/
     │   ├── application/   # DTOs, Seed/Update use cases, queries (list/get), fakes
     │   ├── infrastructure/# ShowcaseSqlxRepository, ShowcaseReadSqlxRepository
     │   └── interfaces/http# routes, handlers, utoipa
-    └── gateway/       # EP-101 (R1)
+    ├── gateway/       # EP-101 (R1)
         ├── domain/        # Order/Customer (contrato interno), portas Protheus/cache/rate limit
         ├── application/   # DTOs, políticas de chave/janela e use cases de consulta
         ├── infrastructure/# HttpProtheusAdapter (ACL), stores Redis/in-memory
         └── interfaces/http# routes, handlers (X-Cache/429/502/503), utoipa
+    └── bulk/          # EP-102 (R1)
+        ├── domain/        # VOs Bulk, BulkJob/BulkOrder/BulkRowError, portas e parsers
+        ├── application/   # DTOs, Create/Get/List/ListErrors/ProcessBulkJob use cases
+        ├── infrastructure/# parsers CSV/XML, repos sqlx, TokioBulkJobRunner
+        └── interfaces/http# multipart upload + consultas (413/400/401/404), utoipa
 ```
 
 ## Comandos
@@ -90,6 +96,7 @@ curl -fsS http://localhost:4000/health
 - `AppState` é o container de dependências transversais; **não** injetar `Arc<dyn Repo>` por módulo.
 - `/docs`, `/api-docs/openapi.json`, `/metrics` e `/health` são públicos; métricas usam `MatchedPath` (fallback `unmatched`) para baixa cardinalidade.
 - Gateway (R1): `MOCK_PROTHEUS_URL` (default `http://localhost:4001`), `REDIS_URL` opcional (sem Redis usa store in-memory), `GATEWAY_RATE_LIMIT_MAX` (60), `GATEWAY_RATE_LIMIT_WINDOW_SECONDS` (60), `GATEWAY_CACHE_TTL_SECONDS` (30); ACL nunca expõe campos brutos do Protheus.
+- Bulk Process (R1): `BULK_MAX_FILE_BYTES` (10 MiB), `BULK_MAX_ROWS` (100000), `BULK_WORKER_CONCURRENCY` (2), `BULK_SYNC_PROCESSING` (false); upload multipart campo `file`, idempotência `(uploaded_by, file_sha256)`, inserts em chunks de 500, limpeza de filhos antes de reprocessar e `content` descartado ao finalizar.
 - Domínio sem Axum/sqlx; adapters vivem em `infrastructure/`.
 
 ## Limites
