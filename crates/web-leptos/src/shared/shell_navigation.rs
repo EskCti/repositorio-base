@@ -26,5 +26,9 @@ pub fn main_nav_items() -> Vec<NavItem> {
             label: "Showcase",
             href: "/showcase",
         },
+        NavItem {
+            label: "Processamento em Lote",
+            href: "/bulk",
+        },
     ]
 }

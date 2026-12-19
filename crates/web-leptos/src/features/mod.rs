@@ -2,6 +2,7 @@
 //!
 //! Estrutura interna: `domain → application → infrastructure → presentation`.
 
+pub mod bulk;
 pub mod catalog;
 pub mod identity;
 pub mod showcase;
