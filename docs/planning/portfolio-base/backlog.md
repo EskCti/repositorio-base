@@ -709,6 +709,17 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 
 ---
 
+## EP-102 [R1]: Processamento em Lote (CSV/XML)
+
+**Descrição**: módulo de vitrine R1 — upload autenticado/idempotente de pedidos CSV/XML, processamento assíncrono in-process com progresso persistido, relatório completo de erros por linha, métricas e web admin.
+**BC/SD**: módulo de vitrine R1 (não é BC do catálogo)
+**Dependências**: EP-000, EP-001, EP-004
+**Release**: R1 (pós-MVP)
+**OpenSpec**: `ep-102-bulk-process`
+**Status (2026-12-19)**: ✅ **Implementado (backend + web)** — `POST/GET /api/bulk/jobs`, `GET /api/bulk/jobs/{id}` e `/errors` com Bearer JWT; upload multipart CSV/XML com validação de extensão/sniff/UTF-8/limite e deduplicação SHA-256 por uploader; parsers streaming CSV/XML com erros acumulados (RN-008); persistência sqlx em chunks de 500 (migration `0007_bulk_jobs.sql`); runner Tokio com semáforo, modo síncrono de teste e recuperação no boot; `ApiError::PayloadTooLarge` (413), OpenAPI `/docs` e métricas `bulk_jobs_total`/`bulk_rows_processed_total`; web Leptos `/bulk` (upload via `FileReader` + lista paginada) e `/bulk/{id}` (polling 2s + erros paginados); cobertura unitária + `bulk_e2e.rs`.
+
+---
+
 ## Cobertura de RN nas tasks (RN-001..RN-009)
 
 | RN | Regra | Story(ies) | Task(s) que garantem |
