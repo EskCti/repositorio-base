@@ -85,6 +85,7 @@ async fn showcase_http_flow() -> Result<(), Box<dyn std::error::Error>> {
             jwt_ttl_minutes: 60,
         },
         gateway: api::modules::gateway::GatewayRuntime::default(),
+        bulk: api::modules::bulk::BulkRuntime::default(),
     };
     let app = api::router(state);
 
