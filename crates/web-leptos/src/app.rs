@@ -3,6 +3,7 @@ use leptos_meta::*;
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
+use crate::features::bulk::presentation::pages::{BulkJobDetailPage, BulkJobsPage};
 use crate::features::catalog::presentation::pages::{
     CatalogDashboardPage, ProjectEditPage, ProjectNewPage, ProjectsPage, TeamEditPage, TeamNewPage,
     TeamsPage, TechnologiesPage,
@@ -60,6 +61,8 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/showcase") view=ShowcaseGalleryPage/>
                     <Route path=path!("/showcase/:idea") view=ShowcaseDetailPage/>
                     <Route path=path!("/showcase/:idea/edit") view=ShowcaseEditPage/>
+                    <Route path=path!("/bulk") view=BulkJobsPage/>
+                    <Route path=path!("/bulk/:id") view=BulkJobDetailPage/>
 
                     // US-014 — Identity web admin
                     <Route path=path!("/login") view=LoginPage/>
