@@ -4,5 +4,6 @@
 
 pub mod bulk;
 pub mod catalog;
+pub mod flags;
 pub mod identity;
 pub mod showcase;

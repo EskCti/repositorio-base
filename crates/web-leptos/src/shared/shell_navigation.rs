@@ -30,5 +30,9 @@ pub fn main_nav_items() -> Vec<NavItem> {
             label: "Processamento em Lote",
             href: "/bulk",
         },
+        NavItem {
+            label: "Feature Flags",
+            href: "/flags",
+        },
     ]
 }

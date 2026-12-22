@@ -8,6 +8,7 @@ use crate::features::catalog::presentation::pages::{
     CatalogDashboardPage, ProjectEditPage, ProjectNewPage, ProjectsPage, TeamEditPage, TeamNewPage,
     TeamsPage, TechnologiesPage,
 };
+use crate::features::flags::presentation::pages::{FlagEditPage, FlagsPage};
 use crate::features::identity::presentation::pages::{
     AssignRolePage, ChangePasswordPage, LoginPage, LogoutPage, ProfilePage, UserNewPage, UsersPage,
 };
@@ -63,6 +64,8 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/showcase/:idea/edit") view=ShowcaseEditPage/>
                     <Route path=path!("/bulk") view=BulkJobsPage/>
                     <Route path=path!("/bulk/:id") view=BulkJobDetailPage/>
+                    <Route path=path!("/flags") view=FlagsPage/>
+                    <Route path=path!("/flags/:id") view=FlagEditPage/>
 
                     // US-014 — Identity web admin
                     <Route path=path!("/login") view=LoginPage/>
