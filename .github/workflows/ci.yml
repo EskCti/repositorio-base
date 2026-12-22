@@ -69,12 +69,12 @@ jobs:
       - name: Coverage gate — shared-kernel (domain) ≥95%
         run: cargo llvm-cov -p shared-kernel --summary-only --fail-under-lines 95
 
-      # Gate de cobertura de Identity + Catalog + Showcase + Gateway + Bulk (domain + application) ≥95%.
+      # Gate de cobertura de Identity + Catalog + Showcase + Gateway + Bulk + Flags (domain + application) ≥95%.
       # Exclui infraestrutura/interface (E2E cobre esses layers).
       - name: Coverage gate — domain+application ≥95%
         run: >-
           cargo llvm-cov -p api --lib --summary-only --fail-under-lines 95
-          --ignore-filename-regex '(identity|catalog|showcase|gateway|bulk)/(infrastructure|interfaces)'
+          --ignore-filename-regex '(identity|catalog|showcase|gateway|bulk|flags)/(infrastructure|interfaces)'
 
   build-images:
     name: build docker images
