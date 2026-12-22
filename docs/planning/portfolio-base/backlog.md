@@ -720,6 +720,17 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 
 ---
 
+## EP-103 [R1]: Feature Flags
+
+**Descrição**: módulo de vitrine R1 — gestão administrativa de feature flags por ambiente com rollout percentual determinístico, allowlist de subjects, cache de definição com invalidação, histórico de auditoria, métricas e web admin.
+**BC/SD**: módulo de vitrine R1 (enabler técnico, não é BC do catálogo)
+**Dependências**: EP-000, EP-001, EP-004
+**Release**: R1 (pós-MVP)
+**OpenSpec**: `ep-103-feature-flags`
+**Status (2026-12-22)**: ✅ **Implementado (backend + web)** — `POST/GET /api/flags`, `GET/PUT /api/flags/{id}`, `POST /api/flags/{id}/archive`, `GET /api/flags/{id}/history` e `GET /api/flags/evaluate/{environment}/{key}` com Bearer JWT, RBAC admin-only nas mutações (403), `ApiError::Conflict` (409) e avaliação determinística SHA-256 com `X-Cache: HIT|MISS`; VOs/aggregate `FeatureFlag`, validação acumulada (RN-008), auditoria com snapshot, cache in-memory com TTL (`FLAGS_CACHE_TTL_SECONDS`) e invalidação nas mutações; migration `0008_feature_flags.sql` (`feature_flags` + `feature_flag_audit`); OpenAPI `/docs` e métricas `feature_flag_evaluations_total`/`feature_flags_changes_total`; web Leptos `/flags` (filtros/criação) e `/flags/{id}` (edição/arquivamento/histórico/simulador de avaliação); cobertura unitária + `flags_e2e.rs`.
+
+---
+
 ## Cobertura de RN nas tasks (RN-001..RN-009)
 
 | RN | Regra | Story(ies) | Task(s) que garantem |

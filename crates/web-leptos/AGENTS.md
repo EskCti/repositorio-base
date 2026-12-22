@@ -19,6 +19,10 @@ Bootstrap + **shell admin** (sidebar colapsável, topbar, rodapé) com Tailwind 
   paginada/filtro) e `/bulk/:id` (detalhe com polling de 2s enquanto `Pending`/`Processing` e
   tabela paginada de erros), protegidos por `RequireAuth`, em `features/bulk`; item
   "Processamento em Lote" no menu.
+- **EP-103 Feature Flags (R1)**: `/flags` (listagem paginada com filtros de ambiente/status/busca
+  e formulário de criação) e `/flags/:id` (edição de nome/descrição/toggle/rollout/allowlist,
+  arquivamento, histórico de auditoria paginado e simulador de avaliação por subject), protegidos
+  por `RequireAuth`, em `features/flags`; item "Feature Flags" no menu.
 - `/examples` (placeholder).
 - Config: `API_BASE_URL` (default `http://localhost:4000`) em `shared/config.rs`.
 
@@ -38,7 +42,8 @@ src/
 │   ├── identity/    # EP-001: domain/application/infrastructure/presentation
 │   ├── catalog/     # EP-002: domain/application/infrastructure/presentation
 │   ├── showcase/    # EP-003: domain/application/infrastructure/presentation
-│   └── bulk/        # EP-102: domain/application/infrastructure/presentation
+│   ├── bulk/        # EP-102: domain/application/infrastructure/presentation
+│   └── flags/       # EP-103: domain/application/infrastructure/presentation
 └── shared/          # config (API_BASE_URL), shell_navigation
 style/main.css       # Tailwind v4 (input)
 ```
