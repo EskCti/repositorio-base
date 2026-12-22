@@ -10,6 +10,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::config::AuthConfig;
 use crate::modules::bulk::BulkRuntime;
+use crate::modules::flags::FlagsRuntime;
 use crate::modules::gateway::GatewayRuntime;
 
 /// Container de dependências compartilhado da aplicação.
@@ -23,6 +24,7 @@ pub struct AppState {
     pub auth: AuthConfig,
     pub gateway: GatewayRuntime,
     pub bulk: BulkRuntime,
+    pub flags: FlagsRuntime,
 }
 
 /// Monta o roteador raiz da API.
@@ -39,6 +41,7 @@ pub fn router(state: AppState) -> Router {
         .merge(modules::bulk::interfaces::http::bulk_routes(
             &state.bulk.settings,
         ))
+        .merge(modules::flags::interfaces::http::flags_routes())
         .merge(openapi::routes())
         .merge(telemetry::routes())
         .layer(middleware::from_fn(telemetry::track_metrics))
@@ -70,6 +73,7 @@ mod tests {
             },
             gateway: GatewayRuntime::default(),
             bulk: BulkRuntime::default(),
+            flags: FlagsRuntime::default(),
         }
     }
 

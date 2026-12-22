@@ -53,6 +53,7 @@ fn build_app(mock_url: String, settings: GatewaySettings) -> Router {
             ..settings
         }),
         bulk: api::modules::bulk::BulkRuntime::default(),
+        flags: api::modules::flags::FlagsRuntime::default(),
     })
 }
 

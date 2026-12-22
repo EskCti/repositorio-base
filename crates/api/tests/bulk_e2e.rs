@@ -56,6 +56,7 @@ fn build_app(pool: sqlx::PgPool) -> Router {
         },
         gateway: api::modules::gateway::GatewayRuntime::default(),
         bulk,
+        flags: api::modules::flags::FlagsRuntime::default(),
     })
 }
 

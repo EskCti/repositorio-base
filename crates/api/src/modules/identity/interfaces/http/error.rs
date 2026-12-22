@@ -36,6 +36,7 @@ pub enum ApiError {
     Unauthorized(Vec<String>),
     Forbidden(Vec<String>),
     NotFound(Vec<String>),
+    Conflict(Vec<String>),
     PayloadTooLarge(Vec<String>),
     TooManyRequests {
         errors: Vec<String>,
@@ -65,6 +66,7 @@ impl IntoResponse for ApiError {
             Self::Unauthorized(errors) => (StatusCode::UNAUTHORIZED, ErrorResponse { errors }),
             Self::Forbidden(errors) => (StatusCode::FORBIDDEN, ErrorResponse { errors }),
             Self::NotFound(errors) => (StatusCode::NOT_FOUND, ErrorResponse { errors }),
+            Self::Conflict(errors) => (StatusCode::CONFLICT, ErrorResponse { errors }),
             Self::PayloadTooLarge(errors) => {
                 (StatusCode::PAYLOAD_TOO_LARGE, ErrorResponse { errors })
             }

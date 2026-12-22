@@ -246,6 +246,7 @@ mod tests {
     use super::*;
     use crate::config::{AuthConfig, BulkSettings};
     use crate::modules::bulk::BulkRuntime;
+    use crate::modules::flags::FlagsRuntime;
     use crate::modules::gateway::GatewayRuntime;
     use crate::modules::identity::domain::ports::Claims;
     use crate::modules::identity::domain::Role;
@@ -263,6 +264,7 @@ mod tests {
             },
             gateway: GatewayRuntime::default(),
             bulk: BulkRuntime::new(settings),
+            flags: FlagsRuntime::default(),
         }
     }
 

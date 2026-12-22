@@ -28,6 +28,8 @@ pub struct MetricsRegistry {
     counters: Mutex<BTreeMap<MetricKey, MetricValue>>,
     bulk_jobs: Mutex<BTreeMap<String, u64>>,
     bulk_rows: Mutex<BTreeMap<String, u64>>,
+    flag_evaluations: Mutex<BTreeMap<String, u64>>,
+    flag_changes: Mutex<BTreeMap<String, u64>>,
 }
 
 impl MetricsRegistry {
@@ -50,6 +52,22 @@ impl MetricsRegistry {
             .unwrap_or_else(|poison| poison.into_inner());
         *guard.entry("success".to_string()).or_default() += success;
         *guard.entry("error".to_string()).or_default() += error;
+    }
+
+    pub fn record_flag_evaluation(&self, result: &str) {
+        let mut guard = self
+            .flag_evaluations
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *guard.entry(result.to_string()).or_default() += 1;
+    }
+
+    pub fn record_flag_change(&self, action: &str) {
+        let mut guard = self
+            .flag_changes
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *guard.entry(action.to_string()).or_default() += 1;
     }
 
     pub fn record(&self, method: &str, route: &str, status: u16, duration: Duration) {
@@ -134,6 +152,40 @@ impl MetricsRegistry {
                 count
             ));
         }
+        drop(bulk_rows);
+
+        let flag_evaluations = self
+            .flag_evaluations
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        output.push_str(
+            "# HELP feature_flag_evaluations_total Total feature flag evaluations by result.\n",
+        );
+        output.push_str("# TYPE feature_flag_evaluations_total counter\n");
+        for (result, count) in flag_evaluations.iter() {
+            output.push_str(&format!(
+                "feature_flag_evaluations_total{{result=\"{}\"}} {}\n",
+                escape_label(result),
+                count
+            ));
+        }
+        drop(flag_evaluations);
+
+        let flag_changes = self
+            .flag_changes
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        output.push_str(
+            "# HELP feature_flags_changes_total Total feature flag mutations by action.\n",
+        );
+        output.push_str("# TYPE feature_flags_changes_total counter\n");
+        for (action, count) in flag_changes.iter() {
+            output.push_str(&format!(
+                "feature_flags_changes_total{{action=\"{}\"}} {}\n",
+                escape_label(action),
+                count
+            ));
+        }
         output
     }
 
@@ -147,6 +199,14 @@ impl MetricsRegistry {
             .unwrap_or_else(|poison| poison.into_inner())
             .clear();
         self.bulk_rows
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clear();
+        self.flag_evaluations
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clear();
+        self.flag_changes
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
             .clear();
@@ -183,6 +243,16 @@ pub fn record_bulk_job(status: &str) {
 /// Incrementa `bulk_rows_processed_total` para linhas válidas e inválidas.
 pub fn record_bulk_rows(success: i64, error: i64) {
     REGISTRY.record_bulk_rows(success.max(0) as u64, error.max(0) as u64);
+}
+
+/// Incrementa `feature_flag_evaluations_total` para o resultado da avaliação.
+pub fn record_flag_evaluation(result: &str) {
+    REGISTRY.record_flag_evaluation(result);
+}
+
+/// Incrementa `feature_flags_changes_total` para a ação de mutação.
+pub fn record_flag_change(action: &str) {
+    REGISTRY.record_flag_change(action);
 }
 
 /// Limpa os contadores globais (isola testes).
@@ -291,6 +361,43 @@ mod tests {
         assert!(output.contains("bulk_jobs_total{status=\"Completed\"} 1"));
         assert!(output.contains("bulk_rows_processed_total{result=\"success\"} 3"));
         assert!(output.contains("bulk_rows_processed_total{result=\"error\"} 1"));
+        reset();
+    }
+
+    #[test]
+    fn flag_metrics_record_render_and_reset() {
+        let registry = MetricsRegistry::new();
+        registry.record_flag_evaluation("enabled");
+        registry.record_flag_evaluation("enabled");
+        registry.record_flag_evaluation("disabled");
+        registry.record_flag_change("created");
+        registry.record_flag_change("updated");
+        registry.record_flag_change("archived");
+        registry.record_flag_change("updated");
+
+        let output = registry.render();
+        assert!(output.contains("# TYPE feature_flag_evaluations_total counter"));
+        assert!(output.contains("# TYPE feature_flags_changes_total counter"));
+        assert!(output.contains("feature_flag_evaluations_total{result=\"enabled\"} 2"));
+        assert!(output.contains("feature_flag_evaluations_total{result=\"disabled\"} 1"));
+        assert!(output.contains("feature_flags_changes_total{action=\"created\"} 1"));
+        assert!(output.contains("feature_flags_changes_total{action=\"updated\"} 2"));
+        assert!(output.contains("feature_flags_changes_total{action=\"archived\"} 1"));
+
+        registry.reset();
+        let empty = registry.render();
+        assert!(!empty.contains("feature_flag_evaluations_total{"));
+        assert!(!empty.contains("feature_flags_changes_total{"));
+    }
+
+    #[test]
+    fn global_flag_metrics_round_trip() {
+        reset();
+        record_flag_evaluation("enabled");
+        record_flag_change("created");
+        let output = render();
+        assert!(output.contains("feature_flag_evaluations_total{result=\"enabled\"}"));
+        assert!(output.contains("feature_flags_changes_total{action=\"created\"}"));
         reset();
     }
 

@@ -68,6 +68,32 @@ impl BulkSettings {
     }
 }
 
+/// Configuração do módulo Feature Flags (EP-103).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlagsSettings {
+    pub cache_ttl_seconds: u64,
+}
+
+impl Default for FlagsSettings {
+    fn default() -> Self {
+        Self {
+            cache_ttl_seconds: 30,
+        }
+    }
+}
+
+impl FlagsSettings {
+    fn from_env() -> Result<Self, String> {
+        let defaults = Self::default();
+        Ok(Self {
+            cache_ttl_seconds: parse_env_u64(
+                "FLAGS_CACHE_TTL_SECONDS",
+                defaults.cache_ttl_seconds,
+            )?,
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub bind_addr: String,
@@ -77,6 +103,7 @@ pub struct Settings {
     pub jwt_ttl_minutes: i64,
     pub gateway: GatewaySettings,
     pub bulk: BulkSettings,
+    pub flags: FlagsSettings,
 }
 
 fn parse_env_u32(key: &str, default: u32) -> Result<u32, String> {
@@ -160,6 +187,7 @@ impl Settings {
         };
 
         let bulk = BulkSettings::from_env()?;
+        let flags = FlagsSettings::from_env()?;
 
         Ok(Self {
             bind_addr: env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:4000".into()),
@@ -169,6 +197,7 @@ impl Settings {
             jwt_ttl_minutes,
             gateway,
             bulk,
+            flags,
         })
     }
 
@@ -207,6 +236,7 @@ mod tests {
             "BULK_MAX_ROWS",
             "BULK_WORKER_CONCURRENCY",
             "BULK_SYNC_PROCESSING",
+            "FLAGS_CACHE_TTL_SECONDS",
         ];
         let previous: Vec<(&str, Option<String>)> =
             keys.iter().map(|key| (*key, env::var(key).ok())).collect();
@@ -224,6 +254,7 @@ mod tests {
         assert!(settings.redis_url.is_none());
         assert_eq!(settings.gateway, GatewaySettings::default());
         assert_eq!(settings.bulk, BulkSettings::default());
+        assert_eq!(settings.flags, FlagsSettings::default());
         assert_eq!(settings.auth_config().jwt_secret, "top-secret");
         assert_eq!(settings.auth_config().jwt_ttl_minutes, 60);
 
@@ -290,6 +321,17 @@ mod tests {
         env::set_var("BULK_MAX_FILE_BYTES", "2048");
         env::set_var("BULK_MAX_ROWS", "500");
         env::set_var("BULK_WORKER_CONCURRENCY", "4");
+
+        env::set_var("FLAGS_CACHE_TTL_SECONDS", "0");
+        assert_eq!(Settings::from_env().unwrap().flags.cache_ttl_seconds, 0);
+        env::set_var("FLAGS_CACHE_TTL_SECONDS", "45");
+        assert_eq!(Settings::from_env().unwrap().flags.cache_ttl_seconds, 45);
+        env::set_var("FLAGS_CACHE_TTL_SECONDS", "bad");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "FLAGS_CACHE_TTL_SECONDS must be an integer"
+        );
+        env::set_var("FLAGS_CACHE_TTL_SECONDS", "45");
 
         env::set_var("GATEWAY_RATE_LIMIT_MAX", "not-a-number");
         assert_eq!(
