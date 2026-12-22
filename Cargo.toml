@@ -61,6 +61,7 @@ bin-default-features = false
 lib-features = ["hydrate"]
 lib-default-features = false
 lib-profile-release = "wasm-release"
+style-file = "crates/web-leptos/style/output.css"
 
 [profile.wasm-release]
 inherits = "release"
