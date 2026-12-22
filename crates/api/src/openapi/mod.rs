@@ -78,7 +78,14 @@ impl Modify for SecurityAddon {
         crate::modules::bulk::interfaces::http::handlers::create_bulk_job,
         crate::modules::bulk::interfaces::http::handlers::list_bulk_jobs,
         crate::modules::bulk::interfaces::http::handlers::get_bulk_job,
-        crate::modules::bulk::interfaces::http::handlers::list_bulk_job_errors
+        crate::modules::bulk::interfaces::http::handlers::list_bulk_job_errors,
+        crate::modules::flags::interfaces::http::handlers::create_flag,
+        crate::modules::flags::interfaces::http::handlers::list_flags,
+        crate::modules::flags::interfaces::http::handlers::get_flag,
+        crate::modules::flags::interfaces::http::handlers::update_flag,
+        crate::modules::flags::interfaces::http::handlers::archive_flag,
+        crate::modules::flags::interfaces::http::handlers::list_flag_history,
+        crate::modules::flags::interfaces::http::handlers::evaluate_flag
     ),
     components(schemas(
         crate::modules::identity::interfaces::http::error::ErrorResponse,
@@ -129,7 +136,17 @@ impl Modify for SecurityAddon {
         crate::modules::bulk::application::dto::BulkRowErrorOutDTO,
         crate::modules::bulk::application::dto::BulkRowErrorPageOutDTO,
         crate::modules::bulk::application::dto::ListBulkJobsParams,
-        crate::modules::bulk::application::dto::ListBulkJobErrorsParams
+        crate::modules::bulk::application::dto::ListBulkJobErrorsParams,
+        crate::modules::flags::application::dto::CreateFlagInDTO,
+        crate::modules::flags::application::dto::UpdateFlagInDTO,
+        crate::modules::flags::application::dto::FeatureFlagOutDTO,
+        crate::modules::flags::application::dto::FeatureFlagPageOutDTO,
+        crate::modules::flags::application::dto::FlagAuditOutDTO,
+        crate::modules::flags::application::dto::FlagAuditPageOutDTO,
+        crate::modules::flags::application::dto::EvaluateFlagOutDTO,
+        crate::modules::flags::application::dto::EvaluateFlagParams,
+        crate::modules::flags::application::dto::ListFlagsParams,
+        crate::modules::flags::application::dto::ListFlagHistoryParams
     )),
     modifiers(&SecurityAddon)
 )]
@@ -218,6 +235,11 @@ mod tests {
             "/api/bulk/jobs",
             "/api/bulk/jobs/{id}",
             "/api/bulk/jobs/{id}/errors",
+            "/api/flags",
+            "/api/flags/{id}",
+            "/api/flags/{id}/archive",
+            "/api/flags/{id}/history",
+            "/api/flags/evaluate/{environment}/{key}",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -239,12 +261,15 @@ mod tests {
             "/api/bulk/jobs",
             "/api/bulk/jobs/{id}",
             "/api/bulk/jobs/{id}/errors",
+            "/api/flags",
+            "/api/flags/{id}",
+            "/api/flags/{id}/archive",
+            "/api/flags/{id}/history",
+            "/api/flags/evaluate/{environment}/{key}",
         ] {
-            let methods = paths[path].as_object().expect("bulk path object");
+            let methods = paths[path].as_object().expect("secured path object");
             for operation in methods.values() {
-                let security = operation["security"]
-                    .as_array()
-                    .expect("bulk security array");
+                let security = operation["security"].as_array().expect("security array");
                 assert!(security
                     .iter()
                     .any(|entry| entry.get("bearer_auth").is_some()));
@@ -259,6 +284,33 @@ mod tests {
         assert!(json["components"]["schemas"]["BulkJobOutDTO"].is_object());
         assert!(json["components"]["schemas"]["BulkJobCreatedOutDTO"].is_object());
         assert!(json["components"]["schemas"]["BulkRowErrorPageOutDTO"].is_object());
+
+        for schema in [
+            "CreateFlagInDTO",
+            "UpdateFlagInDTO",
+            "FeatureFlagOutDTO",
+            "FeatureFlagPageOutDTO",
+            "FlagAuditOutDTO",
+            "FlagAuditPageOutDTO",
+            "EvaluateFlagOutDTO",
+            "ListFlagsParams",
+            "ListFlagHistoryParams",
+        ] {
+            assert!(
+                json["components"]["schemas"][schema].is_object(),
+                "missing schema {schema}"
+            );
+        }
+        assert_eq!(
+            paths["/api/flags"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+                ["$ref"],
+            "#/components/schemas/CreateFlagInDTO"
+        );
+        assert_eq!(
+            paths["/api/flags/{id}"]["put"]["requestBody"]["content"]["application/json"]["schema"]
+                ["$ref"],
+            "#/components/schemas/UpdateFlagInDTO"
+        );
     }
 
     #[test]

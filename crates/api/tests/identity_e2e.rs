@@ -78,6 +78,7 @@ async fn identity_http_flow() -> Result<(), Box<dyn std::error::Error>> {
         },
         gateway: api::modules::gateway::GatewayRuntime::default(),
         bulk: api::modules::bulk::BulkRuntime::default(),
+        flags: api::modules::flags::FlagsRuntime::default(),
     };
     let app = api::router(state);
 
