@@ -34,5 +34,9 @@ pub fn main_nav_items() -> Vec<NavItem> {
             label: "Feature Flags",
             href: "/flags",
         },
+        NavItem {
+            label: "PDF",
+            href: "/pdf",
+        },
     ]
 }
