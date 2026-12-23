@@ -41,6 +41,8 @@ csv = "1"
 quick-xml = "0.37"
 sha2 = "0.10"
 rust_decimal = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+base64 = "0.22"
 shared-kernel = { path = "crates/shared-kernel" }
 
 # cargo-leptos 0.3+: configuração do projeto SSR/hydrate.

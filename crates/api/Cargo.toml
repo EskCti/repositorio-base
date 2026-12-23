@@ -37,6 +37,7 @@ csv = { workspace = true }
 quick-xml = { workspace = true }
 sha2 = { workspace = true }
 rust_decimal = { workspace = true }
+futures-util = { workspace = true }
 
 [dev-dependencies]
 tower = { workspace = true }
