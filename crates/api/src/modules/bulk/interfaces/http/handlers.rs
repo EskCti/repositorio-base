@@ -265,6 +265,7 @@ mod tests {
             gateway: GatewayRuntime::default(),
             bulk: BulkRuntime::new(settings),
             flags: FlagsRuntime::default(),
+            pdf: crate::modules::pdf::PdfRuntime::default(),
         }
     }
 

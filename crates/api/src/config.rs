@@ -94,6 +94,35 @@ impl FlagsSettings {
     }
 }
 
+/// Configuração do módulo PDF (EP-104).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PdfSettings {
+    pub max_sections: usize,
+    pub max_rows: usize,
+    pub chunk_bytes: usize,
+}
+
+impl Default for PdfSettings {
+    fn default() -> Self {
+        Self {
+            max_sections: 50,
+            max_rows: 1000,
+            chunk_bytes: 8192,
+        }
+    }
+}
+
+impl PdfSettings {
+    fn from_env() -> Result<Self, String> {
+        let defaults = Self::default();
+        Ok(Self {
+            max_sections: parse_env_positive_usize("PDF_MAX_SECTIONS", defaults.max_sections)?,
+            max_rows: parse_env_positive_usize("PDF_MAX_ROWS", defaults.max_rows)?,
+            chunk_bytes: parse_env_positive_usize("PDF_CHUNK_BYTES", defaults.chunk_bytes)?,
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub bind_addr: String,
@@ -104,6 +133,7 @@ pub struct Settings {
     pub gateway: GatewaySettings,
     pub bulk: BulkSettings,
     pub flags: FlagsSettings,
+    pub pdf: PdfSettings,
 }
 
 fn parse_env_u32(key: &str, default: u32) -> Result<u32, String> {
@@ -188,6 +218,7 @@ impl Settings {
 
         let bulk = BulkSettings::from_env()?;
         let flags = FlagsSettings::from_env()?;
+        let pdf = PdfSettings::from_env()?;
 
         Ok(Self {
             bind_addr: env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:4000".into()),
@@ -198,6 +229,7 @@ impl Settings {
             gateway,
             bulk,
             flags,
+            pdf,
         })
     }
 
@@ -237,6 +269,9 @@ mod tests {
             "BULK_WORKER_CONCURRENCY",
             "BULK_SYNC_PROCESSING",
             "FLAGS_CACHE_TTL_SECONDS",
+            "PDF_MAX_SECTIONS",
+            "PDF_MAX_ROWS",
+            "PDF_CHUNK_BYTES",
         ];
         let previous: Vec<(&str, Option<String>)> =
             keys.iter().map(|key| (*key, env::var(key).ok())).collect();
@@ -255,6 +290,7 @@ mod tests {
         assert_eq!(settings.gateway, GatewaySettings::default());
         assert_eq!(settings.bulk, BulkSettings::default());
         assert_eq!(settings.flags, FlagsSettings::default());
+        assert_eq!(settings.pdf, PdfSettings::default());
         assert_eq!(settings.auth_config().jwt_secret, "top-secret");
         assert_eq!(settings.auth_config().jwt_ttl_minutes, 60);
 
@@ -332,6 +368,37 @@ mod tests {
             "FLAGS_CACHE_TTL_SECONDS must be an integer"
         );
         env::set_var("FLAGS_CACHE_TTL_SECONDS", "45");
+
+        env::set_var("PDF_MAX_SECTIONS", "10");
+        env::set_var("PDF_MAX_ROWS", "100");
+        env::set_var("PDF_CHUNK_BYTES", "4096");
+        let settings = Settings::from_env().expect("settings with pdf envs");
+        assert_eq!(settings.pdf.max_sections, 10);
+        assert_eq!(settings.pdf.max_rows, 100);
+        assert_eq!(settings.pdf.chunk_bytes, 4096);
+        env::set_var("PDF_MAX_SECTIONS", "0");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "PDF_MAX_SECTIONS must be greater than zero"
+        );
+        env::set_var("PDF_MAX_SECTIONS", "bad");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "PDF_MAX_SECTIONS must be an integer"
+        );
+        env::set_var("PDF_MAX_SECTIONS", "10");
+        env::set_var("PDF_MAX_ROWS", "0");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "PDF_MAX_ROWS must be greater than zero"
+        );
+        env::set_var("PDF_MAX_ROWS", "100");
+        env::set_var("PDF_CHUNK_BYTES", "0");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "PDF_CHUNK_BYTES must be greater than zero"
+        );
+        env::set_var("PDF_CHUNK_BYTES", "4096");
 
         env::set_var("GATEWAY_RATE_LIMIT_MAX", "not-a-number");
         assert_eq!(

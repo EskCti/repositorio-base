@@ -51,6 +51,7 @@ fn build_app(pool: sqlx::PgPool, cache_ttl_seconds: u64) -> Router {
         gateway: api::modules::gateway::GatewayRuntime::default(),
         bulk: api::modules::bulk::BulkRuntime::default(),
         flags,
+        pdf: api::modules::pdf::PdfRuntime::default(),
     })
 }
 

@@ -26,6 +26,7 @@ fn test_app() -> Router {
         gateway: api::modules::gateway::GatewayRuntime::default(),
         bulk: api::modules::bulk::BulkRuntime::default(),
         flags: api::modules::flags::FlagsRuntime::default(),
+        pdf: api::modules::pdf::PdfRuntime::default(),
     })
 }
 

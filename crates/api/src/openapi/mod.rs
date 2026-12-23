@@ -39,7 +39,7 @@ impl Modify for SecurityAddon {
     info(
         title = "Portfolio Hub API",
         version = "0.1.0",
-        description = "API REST do Portfolio Hub (Identity, Catalog, Showcase e enablers)."
+        description = "API REST do Portfolio Hub (Identity, Catalog, Showcase, módulos R1 e enablers)."
     ),
     paths(
         crate::modules::health::health,
@@ -85,7 +85,9 @@ impl Modify for SecurityAddon {
         crate::modules::flags::interfaces::http::handlers::update_flag,
         crate::modules::flags::interfaces::http::handlers::archive_flag,
         crate::modules::flags::interfaces::http::handlers::list_flag_history,
-        crate::modules::flags::interfaces::http::handlers::evaluate_flag
+        crate::modules::flags::interfaces::http::handlers::evaluate_flag,
+        crate::modules::pdf::interfaces::http::handlers::generate_portfolio_pdf_report,
+        crate::modules::pdf::interfaces::http::handlers::generate_custom_pdf_report
     ),
     components(schemas(
         crate::modules::identity::interfaces::http::error::ErrorResponse,
@@ -146,7 +148,11 @@ impl Modify for SecurityAddon {
         crate::modules::flags::application::dto::EvaluateFlagOutDTO,
         crate::modules::flags::application::dto::EvaluateFlagParams,
         crate::modules::flags::application::dto::ListFlagsParams,
-        crate::modules::flags::application::dto::ListFlagHistoryParams
+        crate::modules::flags::application::dto::ListFlagHistoryParams,
+        crate::modules::pdf::application::dto::PortfolioReportParams,
+        crate::modules::pdf::application::dto::CustomReportInDTO,
+        crate::modules::pdf::application::dto::SectionInDTO,
+        crate::modules::pdf::application::dto::TableInDTO
     )),
     modifiers(&SecurityAddon)
 )]
@@ -240,6 +246,8 @@ mod tests {
             "/api/flags/{id}/archive",
             "/api/flags/{id}/history",
             "/api/flags/evaluate/{environment}/{key}",
+            "/api/pdf/reports/portfolio",
+            "/api/pdf/reports/custom",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -266,6 +274,8 @@ mod tests {
             "/api/flags/{id}/archive",
             "/api/flags/{id}/history",
             "/api/flags/evaluate/{environment}/{key}",
+            "/api/pdf/reports/portfolio",
+            "/api/pdf/reports/custom",
         ] {
             let methods = paths[path].as_object().expect("secured path object");
             for operation in methods.values() {
@@ -311,6 +321,28 @@ mod tests {
                 ["$ref"],
             "#/components/schemas/UpdateFlagInDTO"
         );
+        for schema in [
+            "PortfolioReportParams",
+            "CustomReportInDTO",
+            "SectionInDTO",
+            "TableInDTO",
+        ] {
+            assert!(
+                json["components"]["schemas"][schema].is_object(),
+                "missing schema {schema}"
+            );
+        }
+        for path in ["/api/pdf/reports/portfolio", "/api/pdf/reports/custom"] {
+            let method = if path.ends_with("portfolio") {
+                &paths[path]["get"]
+            } else {
+                &paths[path]["post"]
+            };
+            assert!(
+                method["responses"]["200"]["content"]["application/pdf"].is_object(),
+                "missing application/pdf response for {path}"
+            );
+        }
     }
 
     #[test]

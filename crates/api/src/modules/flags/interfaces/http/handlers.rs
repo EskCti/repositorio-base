@@ -346,6 +346,7 @@ mod tests {
             gateway: crate::modules::gateway::GatewayRuntime::default(),
             bulk: crate::modules::bulk::BulkRuntime::default(),
             flags: FlagsRuntime::default(),
+            pdf: crate::modules::pdf::PdfRuntime::default(),
         }
     }
 
