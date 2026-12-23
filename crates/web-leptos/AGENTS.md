@@ -23,6 +23,9 @@ Bootstrap + **shell admin** (sidebar colapsável, topbar, rodapé) com Tailwind 
   e formulário de criação) e `/flags/:id` (edição de nome/descrição/toggle/rollout/allowlist,
   arquivamento, histórico de auditoria paginado e simulador de avaliação por subject), protegidos
   por `RequireAuth`, em `features/flags`; item "Feature Flags" no menu.
+- **EP-104 PDF (R1)**: `/pdf` (relatório do portfólio com filtro de status e formulário de
+  relatório customizado com seções/parágrafos/tabela), protegido por `RequireAuth`, em
+  `features/pdf`; download no browser via `Blob`/object URL (wasm) e item "PDF" no menu.
 - `/examples` (placeholder).
 - Config: `API_BASE_URL` (default `http://localhost:4000`) em `shared/config.rs`.
 
@@ -43,7 +46,8 @@ src/
 │   ├── catalog/     # EP-002: domain/application/infrastructure/presentation
 │   ├── showcase/    # EP-003: domain/application/infrastructure/presentation
 │   ├── bulk/        # EP-102: domain/application/infrastructure/presentation
-│   └── flags/       # EP-103: domain/application/infrastructure/presentation
+│   ├── flags/       # EP-103: domain/application/infrastructure/presentation
+│   └── pdf/         # EP-104: domain/application/infrastructure/presentation
 └── shared/          # config (API_BASE_URL), shell_navigation
 style/main.css       # Tailwind v4 (input)
 ```

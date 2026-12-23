@@ -731,6 +731,18 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 
 ---
 
+## EP-104 [R1]: Gerador de PDF de alta performance
+
+**Descrição**: módulo de vitrine R1 — geração de relatórios PDF em streaming (baixo consumo de memória) a partir do portfólio do Catalog ou de conteúdo customizado, com autenticação, métricas e web admin.
+**BC/SD**: módulo de vitrine R1 (não é BC do catálogo)
+**Dependências**: EP-000, EP-001, EP-004
+**Release**: R1 (pós-MVP)
+**OpenSpec**: `ep-104-pdf`
+**Status (2026-12-23)**: ✅ **Implementado (backend + web)** — `crates/api/src/modules/pdf` com VOs/aggregate `PdfReport` (validação acumulada RN-008), layout A4 lazy (paginação, word wrap, tabelas com cabeçalho repetido) e writer PDF 1.4 próprio em streaming (`PdfChunkStream` com `xref`/offsets reais e chunks ≤ `PDF_CHUNK_BYTES`); endpoints `GET /api/pdf/reports/portfolio` e `POST /api/pdf/reports/custom` com Bearer JWT (`AuthUser`), `application/pdf`, `Content-Disposition`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` e sem `Content-Length`; config `PdfSettings` (`PDF_MAX_SECTIONS`, `PDF_MAX_ROWS`, `PDF_CHUNK_BYTES`) e `PdfRuntime`; métricas `pdf_documents_generated_total`/`pdf_bytes_generated_total`, span `pdf_generate` e OpenAPI `/docs`; sem migration (stateless, leitura via portas do Catalog). Web em `crates/web-leptos/src/features/pdf` (`/pdf` com download do portfólio e relatório customizado via `Blob`). E2E em `crates/api/tests/pdf_e2e.rs`.
+
+---
+---
+
 ## Cobertura de RN nas tasks (RN-001..RN-009)
 
 | RN | Regra | Story(ies) | Task(s) que garantem |
