@@ -12,6 +12,7 @@ use crate::config::AuthConfig;
 use crate::modules::bulk::BulkRuntime;
 use crate::modules::flags::FlagsRuntime;
 use crate::modules::gateway::GatewayRuntime;
+use crate::modules::pdf::PdfRuntime;
 
 /// Container de dependências compartilhado da aplicação.
 ///
@@ -25,6 +26,7 @@ pub struct AppState {
     pub gateway: GatewayRuntime,
     pub bulk: BulkRuntime,
     pub flags: FlagsRuntime,
+    pub pdf: PdfRuntime,
 }
 
 /// Monta o roteador raiz da API.
@@ -42,6 +44,7 @@ pub fn router(state: AppState) -> Router {
             &state.bulk.settings,
         ))
         .merge(modules::flags::interfaces::http::flags_routes())
+        .merge(modules::pdf::interfaces::http::pdf_routes())
         .merge(openapi::routes())
         .merge(telemetry::routes())
         .layer(middleware::from_fn(telemetry::track_metrics))
@@ -74,6 +77,7 @@ mod tests {
             gateway: GatewayRuntime::default(),
             bulk: BulkRuntime::default(),
             flags: FlagsRuntime::default(),
+            pdf: PdfRuntime::default(),
         }
     }
 
