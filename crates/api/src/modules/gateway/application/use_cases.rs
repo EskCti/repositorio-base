@@ -5,10 +5,12 @@ use std::sync::Arc;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use shared_kernel::{DomainErrors, DomainResult};
+use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::config::GatewaySettings;
 use crate::modules::gateway::domain::ports::{GatewayStore, ProtheusGatewayPort};
+use crate::telemetry::spans;
 
 use super::dto::{CustomersPageOutDTO, OrdersPageOutDTO};
 use super::policy::{cache_key, current_unix_seconds, rate_limit_key, window_start};
@@ -149,24 +151,51 @@ impl GetProtheusOrdersUseCase {
         sub: Uuid,
         query: &str,
     ) -> DomainResult<QueryOutcome<OrdersPageOutDTO>> {
-        enforce_rate_limit(&self.store, &self.settings, sub).await?;
-        let key = cache_key("protheus/pedidos", query);
-        if let Some(cached) = read_cache::<OrdersPageOutDTO>(&self.store, &key).await {
-            return Ok(QueryOutcome {
-                data: cached,
-                cache_hit: true,
-            });
+        let span = tracing::info_span!(
+            "gateway_protheus",
+            resource = "pedidos",
+            cache = tracing::field::Empty,
+            upstream_status = tracing::field::Empty,
+            error = tracing::field::Empty
+        );
+        let result = async move {
+            enforce_rate_limit(&self.store, &self.settings, sub).await?;
+            let key = cache_key("protheus/pedidos", query);
+            if let Some(cached) = read_cache::<OrdersPageOutDTO>(&self.store, &key).await {
+                tracing::Span::current().record("cache", "HIT");
+                tracing::debug!(
+                    resource = "pedidos",
+                    cache = "HIT",
+                    "gateway query served from cache"
+                );
+                return Ok(QueryOutcome {
+                    data: cached,
+                    cache_hit: true,
+                });
+            }
+            tracing::Span::current().record("cache", "MISS");
+            let page = self.protheus.fetch_orders().await.map_err(|errors| {
+                tracing::error!(?errors, "protheus orders upstream error");
+                upstream_unavailable()
+            })?;
+            let dto = OrdersPageOutDTO::from_domain(page);
+            write_cache(&self.store, &key, &dto, self.settings.cache_ttl_seconds).await;
+            tracing::debug!(
+                resource = "pedidos",
+                cache = "MISS",
+                "gateway query completed"
+            );
+            Ok(QueryOutcome {
+                data: dto,
+                cache_hit: false,
+            })
         }
-        let page = self.protheus.fetch_orders().await.map_err(|errors| {
-            tracing::error!(?errors, "protheus orders upstream error");
-            upstream_unavailable()
-        })?;
-        let dto = OrdersPageOutDTO::from_domain(page);
-        write_cache(&self.store, &key, &dto, self.settings.cache_ttl_seconds).await;
-        Ok(QueryOutcome {
-            data: dto,
-            cache_hit: false,
-        })
+        .instrument(span.clone())
+        .await;
+        if let Err(errors) = &result {
+            spans::record_error(&span, message_list(errors).join("; "));
+        }
+        result
     }
 }
 
@@ -195,24 +224,51 @@ impl GetProtheusCustomersUseCase {
         sub: Uuid,
         query: &str,
     ) -> DomainResult<QueryOutcome<CustomersPageOutDTO>> {
-        enforce_rate_limit(&self.store, &self.settings, sub).await?;
-        let key = cache_key("protheus/clientes", query);
-        if let Some(cached) = read_cache::<CustomersPageOutDTO>(&self.store, &key).await {
-            return Ok(QueryOutcome {
-                data: cached,
-                cache_hit: true,
-            });
+        let span = tracing::info_span!(
+            "gateway_protheus",
+            resource = "clientes",
+            cache = tracing::field::Empty,
+            upstream_status = tracing::field::Empty,
+            error = tracing::field::Empty
+        );
+        let result = async move {
+            enforce_rate_limit(&self.store, &self.settings, sub).await?;
+            let key = cache_key("protheus/clientes", query);
+            if let Some(cached) = read_cache::<CustomersPageOutDTO>(&self.store, &key).await {
+                tracing::Span::current().record("cache", "HIT");
+                tracing::debug!(
+                    resource = "clientes",
+                    cache = "HIT",
+                    "gateway query served from cache"
+                );
+                return Ok(QueryOutcome {
+                    data: cached,
+                    cache_hit: true,
+                });
+            }
+            tracing::Span::current().record("cache", "MISS");
+            let page = self.protheus.fetch_customers().await.map_err(|errors| {
+                tracing::error!(?errors, "protheus customers upstream error");
+                upstream_unavailable()
+            })?;
+            let dto = CustomersPageOutDTO::from_domain(page);
+            write_cache(&self.store, &key, &dto, self.settings.cache_ttl_seconds).await;
+            tracing::debug!(
+                resource = "clientes",
+                cache = "MISS",
+                "gateway query completed"
+            );
+            Ok(QueryOutcome {
+                data: dto,
+                cache_hit: false,
+            })
         }
-        let page = self.protheus.fetch_customers().await.map_err(|errors| {
-            tracing::error!(?errors, "protheus customers upstream error");
-            upstream_unavailable()
-        })?;
-        let dto = CustomersPageOutDTO::from_domain(page);
-        write_cache(&self.store, &key, &dto, self.settings.cache_ttl_seconds).await;
-        Ok(QueryOutcome {
-            data: dto,
-            cache_hit: false,
-        })
+        .instrument(span.clone())
+        .await;
+        if let Err(errors) = &result {
+            spans::record_error(&span, message_list(errors).join("; "));
+        }
+        result
     }
 }
 
@@ -472,6 +528,63 @@ mod tests {
                 .map(String::as_str),
             Some("{bad")
         );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn gateway_span_records_cache_upstream_and_error_attributes() {
+        use crate::telemetry::spans::test_support::capture_logs;
+
+        let protheus = Arc::new(FakeProtheus::ok());
+        let store = Arc::new(FakeStore::default());
+        let use_case = GetProtheusOrdersUseCase::new(protheus, store, settings());
+        let sub = Uuid::new_v4();
+
+        let (buffer, guard) = capture_logs();
+        use_case.execute(sub, "").await.unwrap();
+        use_case.execute(sub, "").await.unwrap();
+        drop(guard);
+
+        let captured = buffer.contents();
+        let lines: Vec<serde_json::Value> = captured
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json log"))
+            .collect();
+        let miss = lines
+            .iter()
+            .find(|line| line["fields"]["message"] == "gateway query completed")
+            .unwrap_or_else(|| panic!("missing miss log: {captured}"));
+        assert_eq!(miss["span"]["resource"], "pedidos");
+        assert_eq!(miss["span"]["cache"], "MISS");
+        let hit = lines
+            .iter()
+            .find(|line| line["fields"]["message"] == "gateway query served from cache")
+            .unwrap_or_else(|| panic!("missing hit log: {captured}"));
+        assert_eq!(hit["span"]["resource"], "pedidos");
+        assert_eq!(hit["span"]["cache"], "HIT");
+
+        let failing = GetProtheusOrdersUseCase::new(
+            Arc::new(FakeProtheus::failing()),
+            Arc::new(FakeStore::default()),
+            settings(),
+        );
+        let (failure_buffer, failure_guard) = capture_logs();
+        let errors = failing.execute(Uuid::new_v4(), "").await.unwrap_err();
+        drop(failure_guard);
+        assert!(is_upstream_unavailable(&errors));
+        let failed = failure_buffer.contents();
+        let failed_lines: Vec<serde_json::Value> = failed
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json log"))
+            .collect();
+        let error_event = failed_lines
+            .iter()
+            .find(|line| line["fields"]["message"] == "operation failed")
+            .unwrap_or_else(|| panic!("missing error event: {failed}"));
+        assert_eq!(error_event["fields"]["error"], true);
+        assert_eq!(error_event["fields"]["reason"], "upstream unavailable");
+        assert_eq!(error_event["span"]["resource"], "pedidos");
+        assert_eq!(error_event["span"]["cache"], "MISS");
+        assert_eq!(error_event["span"]["error"], true);
     }
 
     #[test]
