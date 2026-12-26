@@ -741,6 +741,17 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 **Status (2026-12-23)**: ✅ **Implementado (backend + web)** — `crates/api/src/modules/pdf` com VOs/aggregate `PdfReport` (validação acumulada RN-008), layout A4 lazy (paginação, word wrap, tabelas com cabeçalho repetido) e writer PDF 1.4 próprio em streaming (`PdfChunkStream` com `xref`/offsets reais e chunks ≤ `PDF_CHUNK_BYTES`); endpoints `GET /api/pdf/reports/portfolio` e `POST /api/pdf/reports/custom` com Bearer JWT (`AuthUser`), `application/pdf`, `Content-Disposition`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` e sem `Content-Length`; config `PdfSettings` (`PDF_MAX_SECTIONS`, `PDF_MAX_ROWS`, `PDF_CHUNK_BYTES`) e `PdfRuntime`; métricas `pdf_documents_generated_total`/`pdf_bytes_generated_total`, span `pdf_generate` e OpenAPI `/docs`; sem migration (stateless, leitura via portas do Catalog). Web em `crates/web-leptos/src/features/pdf` (`/pdf` com download do portfólio e relatório customizado via `Blob`). E2E em `crates/api/tests/pdf_e2e.rs`.
 
 ---
+
+## EP-105 [R1]: Observabilidade OpenTelemetry
+
+**Descrição**: módulo de vitrine R1 (enabler transversal) — propagação W3C Trace Context, logs estruturados correlacionados, spans de negócio padronizados, métricas Prometheus avançadas (histograma/gauges) e painel operacional no web admin.
+**BC/SD**: enabler transversal (não é BC do catálogo)
+**Dependências**: EP-000, EP-001, EP-004
+**Release**: R1 (pós-MVP)
+**OpenSpec**: `ep-105-observability`
+**Status (2026-12-26)**: ✅ **Implementado (backend + web)** — `crates/api/src/telemetry` com propagação W3C `traceparent` (ingress + egress no `HttpProtheusAdapter`), `X-Trace-Id` em todas as respostas, logs `LOG_FORMAT=text|json` correlacionados, spans `http_request`/`gateway_protheus`/`bulk_job`/`flag_evaluate`/`flag_change`/`pdf_generate` com atributos e `error=true`/status OTel, histograma `http_request_duration_seconds` com `METRICS_LATENCY_BUCKETS`, gauges `http_requests_in_flight`/`process_start_time_seconds`/`app_info` e SDK OTel sempre ativo com exporter OTLP opcional e sampler `OTEL_SAMPLE_RATIO`; `ObservabilitySettings`/`LogFormat` em `config.rs`; web em `crates/web-leptos/src/features/observability` (`/observability` protegido com parser Prometheus, latência média/p95, rotas e contadores de negócio). E2E em `crates/api/tests/observability_e2e.rs` e `gateway_e2e.rs`.
+
+---
 ---
 
 ## Cobertura de RN nas tasks (RN-001..RN-009)

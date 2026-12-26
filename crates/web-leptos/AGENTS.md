@@ -26,6 +26,11 @@ Bootstrap + **shell admin** (sidebar colapsável, topbar, rodapé) com Tailwind 
 - **EP-104 PDF (R1)**: `/pdf` (relatório do portfólio com filtro de status e formulário de
   relatório customizado com seções/parágrafos/tabela), protegido por `RequireAuth`, em
   `features/pdf`; download no browser via `Blob`/object URL (wasm) e item "PDF" no menu.
+- **EP-105 Observability (R1)**: `/observability` (painel protegido por `RequireAuth` com status
+  do health, requisições/erros, taxa de erro, latência média/p95 do histograma, requisições em
+  voo, tabela por rota/status e contadores de negócio) em `features/observability` (parser
+  Prometheus puro no domínio + use case + server fn `/health` e `/metrics`); botão "Atualizar" e
+  item "Observabilidade" no menu.
 - `/examples` (placeholder).
 - Config: `API_BASE_URL` (default `http://localhost:4000`) em `shared/config.rs`.
 
@@ -47,7 +52,8 @@ src/
 │   ├── showcase/    # EP-003: domain/application/infrastructure/presentation
 │   ├── bulk/        # EP-102: domain/application/infrastructure/presentation
 │   ├── flags/       # EP-103: domain/application/infrastructure/presentation
-│   └── pdf/         # EP-104: domain/application/infrastructure/presentation
+│   ├── pdf/         # EP-104: domain/application/infrastructure/presentation
+│   └── observability/ # EP-105: domain (parser Prometheus/summary), application, infrastructure, presentation
 └── shared/          # config (API_BASE_URL), shell_navigation
 style/main.css       # Tailwind v4 (input)
 ```
