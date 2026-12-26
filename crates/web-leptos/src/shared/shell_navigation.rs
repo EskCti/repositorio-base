@@ -38,5 +38,9 @@ pub fn main_nav_items() -> Vec<NavItem> {
             label: "PDF",
             href: "/pdf",
         },
+        NavItem {
+            label: "Observabilidade",
+            href: "/observability",
+        },
     ]
 }
