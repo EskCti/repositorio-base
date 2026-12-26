@@ -2,6 +2,8 @@
 
 pub mod metrics;
 mod otel;
+pub mod spans;
+pub mod trace_context;
 
 use axum::routing::get;
 use axum::Router;
@@ -9,7 +11,7 @@ use axum::Router;
 use crate::AppState;
 
 pub use metrics::track_metrics;
-pub use otel::{init_tracing, resolve_otel_endpoint};
+pub use otel::{init, resolve_otel_endpoint};
 
 /// Rotas públicas de observabilidade (`/metrics`).
 pub fn routes() -> Router<AppState> {
