@@ -4,6 +4,7 @@ use shared_kernel::{DomainErrors, DomainResult};
 
 use crate::modules::gateway::domain::ports::ProtheusGatewayPort;
 use crate::modules::gateway::domain::{Customer, CustomersPage, Order, OrderItem, OrdersPage};
+use crate::telemetry::trace_context;
 
 /// Adapter HTTP + ACL do Protheus mock (`/mock/protheus/*`).
 #[derive(Clone)]
@@ -22,6 +23,18 @@ impl HttpProtheusAdapter {
 
     fn url(&self, path: &str) -> String {
         format!("{}{}", self.base_url, path)
+    }
+
+    fn request(&self, path: &str) -> reqwest::RequestBuilder {
+        let builder = self.client.get(self.url(path));
+        match trace_context::current_trace_context() {
+            Some(context) => builder.header("traceparent", context.traceparent()),
+            None => builder,
+        }
+    }
+
+    fn record_upstream_status(response: &reqwest::Response) {
+        tracing::Span::current().record("upstream_status", response.status().as_u16());
     }
 }
 
@@ -129,11 +142,11 @@ fn upstream_error(context: &'static str, detail: impl std::fmt::Display) -> Doma
 impl ProtheusGatewayPort for HttpProtheusAdapter {
     async fn fetch_orders(&self) -> DomainResult<OrdersPage> {
         let response = self
-            .client
-            .get(self.url("/mock/protheus/pedidos"))
+            .request("/mock/protheus/pedidos")
             .send()
             .await
             .map_err(|error| upstream_error("orders request", error))?;
+        Self::record_upstream_status(&response);
         if !response.status().is_success() {
             return Err(upstream_error("orders status", response.status()));
         }
@@ -146,11 +159,11 @@ impl ProtheusGatewayPort for HttpProtheusAdapter {
 
     async fn fetch_customers(&self) -> DomainResult<CustomersPage> {
         let response = self
-            .client
-            .get(self.url("/mock/protheus/clientes"))
+            .request("/mock/protheus/clientes")
             .send()
             .await
             .map_err(|error| upstream_error("customers request", error))?;
+        Self::record_upstream_status(&response);
         if !response.status().is_success() {
             return Err(upstream_error("customers status", response.status()));
         }
@@ -249,5 +262,109 @@ mod tests {
     fn upstream_error_maps_to_stable_message() {
         let errors = upstream_error("context", "detail");
         assert_eq!(errors.as_slice()[0].message(), "upstream unavailable");
+    }
+
+    async fn spawn_capture_server(
+        status: u16,
+        captured: std::sync::Arc<std::sync::Mutex<Vec<Option<String>>>>,
+    ) -> (String, tokio::task::JoinHandle<()>) {
+        use axum::http::{HeaderMap, StatusCode};
+        use axum::routing::get;
+        use axum::{Json, Router};
+
+        let app = Router::new().route(
+            "/mock/protheus/pedidos",
+            get(move |headers: HeaderMap| {
+                let captured = captured.clone();
+                async move {
+                    let traceparent = headers
+                        .get("traceparent")
+                        .and_then(|value| value.to_str().ok())
+                        .map(str::to_string);
+                    captured.lock().expect("capture lock").push(traceparent);
+                    (
+                        StatusCode::from_u16(status).expect("valid status"),
+                        Json(serde_json::json!({
+                            "pagina": 1,
+                            "total_paginas": 1,
+                            "pedidos": []
+                        })),
+                    )
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let handle = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (format!("http://{addr}"), handle)
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn adapter_propagates_traceparent_and_records_upstream_status() {
+        use std::sync::{Arc, Mutex};
+
+        use tracing::Instrument;
+
+        use crate::telemetry::spans::test_support::capture_logs;
+
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let (base, server) = spawn_capture_server(200, captured.clone()).await;
+        let adapter = HttpProtheusAdapter::new(base);
+        let context = trace_context::parse_traceparent(
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        )
+        .expect("context");
+        let (buffer, guard) = capture_logs();
+        let span = tracing::info_span!(
+            "gateway_protheus",
+            resource = "pedidos",
+            cache = "MISS",
+            upstream_status = tracing::field::Empty
+        );
+        let result = trace_context::with_trace_context(context.clone(), adapter.fetch_orders())
+            .instrument(span.clone())
+            .await;
+        span.in_scope(|| tracing::debug!("adapter done"));
+        drop(guard);
+        server.abort();
+
+        assert!(result.is_ok());
+        let headers = captured.lock().expect("capture lock").clone();
+        let sent = headers[0].clone().expect("traceparent sent");
+        let parsed = trace_context::parse_traceparent(&sent).expect("sent traceparent valid");
+        assert_eq!(parsed.trace_id, context.trace_id);
+        assert_eq!(parsed.parent_id, context.span_id);
+        assert_ne!(parsed.span_id, context.span_id);
+        let logs = buffer.contents();
+        assert!(
+            logs.contains("\"upstream_status\":200"),
+            "missing upstream status: {logs}"
+        );
+    }
+
+    #[tokio::test]
+    async fn adapter_omits_traceparent_outside_request_and_records_error_status() {
+        use std::sync::{Arc, Mutex};
+
+        use tracing::Instrument;
+
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let (base, server) = spawn_capture_server(500, captured.clone()).await;
+        let adapter = HttpProtheusAdapter::new(base);
+        let span = tracing::info_span!(
+            "gateway_protheus",
+            resource = "pedidos",
+            upstream_status = tracing::field::Empty
+        );
+        let result = adapter.fetch_orders().instrument(span).await;
+        server.abort();
+
+        assert!(result.is_err());
+        let headers = captured.lock().expect("capture lock").clone();
+        assert_eq!(headers[0], None);
     }
 }

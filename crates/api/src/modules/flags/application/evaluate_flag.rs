@@ -6,8 +6,9 @@ use tracing::Instrument;
 use crate::modules::flags::domain::ports::{FeatureFlagRepository, FlagCachePort};
 use crate::modules::flags::domain::{Evaluation, FeatureFlag, FlagEnvironment, FlagKey};
 use crate::telemetry::metrics;
+use crate::telemetry::spans;
 
-use super::accumulate;
+use super::{accumulate, message_list};
 
 /// Resultado da avaliação com metadados de cache e identificação normalizada.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,9 +59,10 @@ impl EvaluateFlagUseCase {
             "flag_evaluate",
             key = %key.as_str(),
             environment = %environment.as_str(),
-            subject = ?subject
+            subject = ?subject,
+            error = tracing::field::Empty
         );
-        async move {
+        let result = async move {
             let cached = match self.cache.get(environment, &key).await {
                 Ok(value) => value,
                 Err(found) => {
@@ -101,8 +103,12 @@ impl EvaluateFlagUseCase {
                 cache_hit,
             })
         }
-        .instrument(span)
-        .await
+        .instrument(span.clone())
+        .await;
+        if let Err(errors) = &result {
+            spans::record_error(&span, message_list(errors).join("; "));
+        }
+        result
     }
 }
 

@@ -11,9 +11,10 @@ static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
 
-    telemetry::init_tracing()?;
-
     let settings = Settings::from_env()?;
+    telemetry::init(&settings.observability)?;
+    telemetry::metrics::configure_global_buckets(&settings.observability.latency_buckets);
+    telemetry::metrics::configure_service_name(&settings.observability.service_name);
     let db = sqlx::PgPool::connect(&settings.database_url).await?;
 
     MIGRATOR.run(&db).await?;

@@ -94,6 +94,114 @@ impl FlagsSettings {
     }
 }
 
+/// Formato dos logs locais (EP-105).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LogFormat {
+    #[default]
+    Text,
+    Json,
+}
+
+/// Configuração transversal de observabilidade (EP-105).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ObservabilitySettings {
+    pub log_format: LogFormat,
+    pub latency_buckets: Vec<f64>,
+    pub otel_sample_ratio: f64,
+    pub otel_endpoint: Option<String>,
+    pub service_name: String,
+}
+
+impl Default for ObservabilitySettings {
+    fn default() -> Self {
+        Self {
+            log_format: LogFormat::Text,
+            latency_buckets: vec![
+                0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0,
+            ],
+            otel_sample_ratio: 1.0,
+            otel_endpoint: None,
+            service_name: "portfolio-api".to_string(),
+        }
+    }
+}
+
+impl ObservabilitySettings {
+    pub fn from_env() -> Result<Self, String> {
+        let defaults = Self::default();
+
+        let log_format = match env::var("LOG_FORMAT") {
+            Ok(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+                "text" => LogFormat::Text,
+                "json" => LogFormat::Json,
+                _ => return Err("LOG_FORMAT must be text or json".to_string()),
+            },
+            Err(_) => defaults.log_format,
+        };
+
+        let latency_buckets = match env::var("METRICS_LATENCY_BUCKETS") {
+            Ok(raw) => parse_latency_buckets(&raw)?,
+            Err(_) => defaults.latency_buckets,
+        };
+
+        let otel_sample_ratio = match env::var("OTEL_SAMPLE_RATIO") {
+            Ok(raw) => {
+                let value = raw
+                    .trim()
+                    .parse::<f64>()
+                    .map_err(|_| "OTEL_SAMPLE_RATIO must be a number".to_string())?;
+                if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+                    return Err("OTEL_SAMPLE_RATIO must be between 0 and 1".to_string());
+                }
+                value
+            }
+            Err(_) => defaults.otel_sample_ratio,
+        };
+
+        let otel_endpoint = env::var("OTEL_EXPORTER_OTLP_ENDPOINT")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+
+        let service_name = env::var("OTEL_SERVICE_NAME")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .unwrap_or(defaults.service_name);
+
+        Ok(Self {
+            log_format,
+            latency_buckets,
+            otel_sample_ratio,
+            otel_endpoint,
+            service_name,
+        })
+    }
+}
+
+fn parse_latency_buckets(raw: &str) -> Result<Vec<f64>, String> {
+    let mut buckets = Vec::new();
+    for part in raw.split(',') {
+        let trimmed = part.trim();
+        let value = trimmed.parse::<f64>().map_err(|_| {
+            "METRICS_LATENCY_BUCKETS must be a comma-separated list of numbers".to_string()
+        })?;
+        if !value.is_finite() || value <= 0.0 {
+            return Err("METRICS_LATENCY_BUCKETS must contain positive finite numbers".to_string());
+        }
+        if let Some(previous) = buckets.last() {
+            if value <= *previous {
+                return Err("METRICS_LATENCY_BUCKETS must be strictly increasing".to_string());
+            }
+        }
+        buckets.push(value);
+    }
+    if buckets.is_empty() {
+        return Err("METRICS_LATENCY_BUCKETS must contain positive finite numbers".to_string());
+    }
+    Ok(buckets)
+}
+
 /// Configuração do módulo PDF (EP-104).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PdfSettings {
@@ -134,6 +242,7 @@ pub struct Settings {
     pub bulk: BulkSettings,
     pub flags: FlagsSettings,
     pub pdf: PdfSettings,
+    pub observability: ObservabilitySettings,
 }
 
 fn parse_env_u32(key: &str, default: u32) -> Result<u32, String> {
@@ -219,6 +328,7 @@ impl Settings {
         let bulk = BulkSettings::from_env()?;
         let flags = FlagsSettings::from_env()?;
         let pdf = PdfSettings::from_env()?;
+        let observability = ObservabilitySettings::from_env()?;
 
         Ok(Self {
             bind_addr: env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:4000".into()),
@@ -230,6 +340,7 @@ impl Settings {
             bulk,
             flags,
             pdf,
+            observability,
         })
     }
 
@@ -243,7 +354,11 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use super::*;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     fn restore(key: &str, value: Option<String>) {
         match value {
@@ -254,6 +369,7 @@ mod tests {
 
     #[test]
     fn from_env_reads_required_values_and_defaults() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poison| poison.into_inner());
         let keys = [
             "DATABASE_URL",
             "JWT_SECRET",
@@ -272,6 +388,11 @@ mod tests {
             "PDF_MAX_SECTIONS",
             "PDF_MAX_ROWS",
             "PDF_CHUNK_BYTES",
+            "LOG_FORMAT",
+            "METRICS_LATENCY_BUCKETS",
+            "OTEL_SAMPLE_RATIO",
+            "OTEL_EXPORTER_OTLP_ENDPOINT",
+            "OTEL_SERVICE_NAME",
         ];
         let previous: Vec<(&str, Option<String>)> =
             keys.iter().map(|key| (*key, env::var(key).ok())).collect();
@@ -291,6 +412,7 @@ mod tests {
         assert_eq!(settings.bulk, BulkSettings::default());
         assert_eq!(settings.flags, FlagsSettings::default());
         assert_eq!(settings.pdf, PdfSettings::default());
+        assert_eq!(settings.observability, ObservabilitySettings::default());
         assert_eq!(settings.auth_config().jwt_secret, "top-secret");
         assert_eq!(settings.auth_config().jwt_ttl_minutes, 60);
 
@@ -437,6 +559,122 @@ mod tests {
 
         env::remove_var("JWT_SECRET");
         assert_eq!(Settings::from_env().unwrap_err(), "JWT_SECRET is required");
+
+        for (key, value) in previous {
+            restore(key, value);
+        }
+    }
+
+    #[test]
+    fn observability_settings_defaults_and_custom_values() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poison| poison.into_inner());
+        let keys = [
+            "DATABASE_URL",
+            "JWT_SECRET",
+            "LOG_FORMAT",
+            "METRICS_LATENCY_BUCKETS",
+            "OTEL_SAMPLE_RATIO",
+            "OTEL_EXPORTER_OTLP_ENDPOINT",
+            "OTEL_SERVICE_NAME",
+        ];
+        let previous: Vec<(&str, Option<String>)> =
+            keys.iter().map(|key| (*key, env::var(key).ok())).collect();
+        env::set_var("DATABASE_URL", "postgres://u:p@localhost/db");
+        env::set_var("JWT_SECRET", "top-secret");
+        for key in &keys[2..] {
+            env::remove_var(key);
+        }
+
+        let defaults = ObservabilitySettings::from_env().expect("defaults");
+        assert_eq!(defaults, ObservabilitySettings::default());
+        assert_eq!(defaults.log_format, LogFormat::Text);
+        assert_eq!(defaults.latency_buckets.len(), 11);
+        assert_eq!(defaults.otel_sample_ratio, 1.0);
+        assert!(defaults.otel_endpoint.is_none());
+        assert_eq!(defaults.service_name, "portfolio-api");
+
+        env::set_var("LOG_FORMAT", " JSON ");
+        env::set_var("METRICS_LATENCY_BUCKETS", "0.05, 0.2, 1.5");
+        env::set_var("OTEL_SAMPLE_RATIO", "0.25");
+        env::set_var("OTEL_EXPORTER_OTLP_ENDPOINT", "  http://collector:4318  ");
+        env::set_var("OTEL_SERVICE_NAME", " portfolio-api-homolog ");
+        let custom = ObservabilitySettings::from_env().expect("custom");
+        assert_eq!(custom.log_format, LogFormat::Json);
+        assert_eq!(custom.latency_buckets, vec![0.05, 0.2, 1.5]);
+        assert_eq!(custom.otel_sample_ratio, 0.25);
+        assert_eq!(
+            custom.otel_endpoint.as_deref(),
+            Some("http://collector:4318")
+        );
+        assert_eq!(custom.service_name, "portfolio-api-homolog");
+
+        env::set_var("OTEL_EXPORTER_OTLP_ENDPOINT", "   ");
+        env::set_var("OTEL_SERVICE_NAME", "   ");
+        let blank = ObservabilitySettings::from_env().expect("blank optional");
+        assert!(blank.otel_endpoint.is_none());
+        assert_eq!(blank.service_name, "portfolio-api");
+
+        env::set_var("LOG_FORMAT", "xml");
+        assert_eq!(
+            ObservabilitySettings::from_env().unwrap_err(),
+            "LOG_FORMAT must be text or json"
+        );
+        env::set_var("LOG_FORMAT", "text");
+
+        env::set_var("METRICS_LATENCY_BUCKETS", "0.1,abc");
+        assert_eq!(
+            ObservabilitySettings::from_env().unwrap_err(),
+            "METRICS_LATENCY_BUCKETS must be a comma-separated list of numbers"
+        );
+        env::set_var("METRICS_LATENCY_BUCKETS", "0.1,0");
+        assert_eq!(
+            ObservabilitySettings::from_env().unwrap_err(),
+            "METRICS_LATENCY_BUCKETS must contain positive finite numbers"
+        );
+        env::set_var("METRICS_LATENCY_BUCKETS", "0.1,-1");
+        assert_eq!(
+            ObservabilitySettings::from_env().unwrap_err(),
+            "METRICS_LATENCY_BUCKETS must contain positive finite numbers"
+        );
+        env::set_var("METRICS_LATENCY_BUCKETS", "0.5,0.1");
+        assert_eq!(
+            ObservabilitySettings::from_env().unwrap_err(),
+            "METRICS_LATENCY_BUCKETS must be strictly increasing"
+        );
+        env::set_var("METRICS_LATENCY_BUCKETS", "0.1,0.1");
+        assert_eq!(
+            ObservabilitySettings::from_env().unwrap_err(),
+            "METRICS_LATENCY_BUCKETS must be strictly increasing"
+        );
+        env::set_var("METRICS_LATENCY_BUCKETS", "");
+        assert_eq!(
+            ObservabilitySettings::from_env().unwrap_err(),
+            "METRICS_LATENCY_BUCKETS must be a comma-separated list of numbers"
+        );
+        env::remove_var("METRICS_LATENCY_BUCKETS");
+
+        env::set_var("OTEL_SAMPLE_RATIO", "abc");
+        assert_eq!(
+            ObservabilitySettings::from_env().unwrap_err(),
+            "OTEL_SAMPLE_RATIO must be a number"
+        );
+        env::set_var("OTEL_SAMPLE_RATIO", "1.1");
+        assert_eq!(
+            ObservabilitySettings::from_env().unwrap_err(),
+            "OTEL_SAMPLE_RATIO must be between 0 and 1"
+        );
+        env::set_var("OTEL_SAMPLE_RATIO", "-0.1");
+        assert_eq!(
+            ObservabilitySettings::from_env().unwrap_err(),
+            "OTEL_SAMPLE_RATIO must be between 0 and 1"
+        );
+        env::set_var("OTEL_SAMPLE_RATIO", "0");
+        assert_eq!(
+            ObservabilitySettings::from_env()
+                .expect("zero ratio")
+                .otel_sample_ratio,
+            0.0
+        );
 
         for (key, value) in previous {
             restore(key, value);

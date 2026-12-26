@@ -248,3 +248,73 @@ async fn gateway_http_flow() {
 
     mock_server.abort();
 }
+
+#[tokio::test]
+async fn gateway_propagates_traceparent_to_upstream() {
+    use std::sync::{Arc, Mutex};
+
+    let captured: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let capture_slot = captured.clone();
+    let app_upstream = Router::new().route(
+        "/mock/protheus/pedidos",
+        axum::routing::get(move |headers: HeaderMap| {
+            let slot = capture_slot.clone();
+            async move {
+                let traceparent = headers
+                    .get("traceparent")
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_string);
+                *slot.lock().expect("capture lock") = traceparent;
+                axum::Json(serde_json::json!({
+                    "pagina": 1,
+                    "total_paginas": 1,
+                    "pedidos": []
+                }))
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind capture upstream");
+    let addr = listener.local_addr().expect("addr");
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app_upstream).await;
+    });
+
+    let gateway_app = build_app(format!("http://{addr}"), base_settings());
+    let token = token_for(Uuid::new_v4(), Role::Member);
+    let incoming_traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    let request = Request::builder()
+        .method(Method::GET)
+        .uri("/api/gateway/protheus/pedidos")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("traceparent", incoming_traceparent)
+        .body(Body::empty())
+        .expect("request");
+    let (status, headers, body) = send(&gateway_app, request).await;
+    server.abort();
+
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+    assert_eq!(headers.get("x-cache").unwrap(), "MISS");
+    assert_eq!(
+        headers
+            .get("x-trace-id")
+            .and_then(|value| value.to_str().ok()),
+        Some("4bf92f3577b34da6a3ce929d0e0e4736")
+    );
+    let forwarded = captured
+        .lock()
+        .expect("capture lock")
+        .clone()
+        .expect("upstream received traceparent");
+    let parsed = api::telemetry::trace_context::parse_traceparent(&forwarded)
+        .expect("forwarded traceparent valid");
+    assert_eq!(parsed.trace_id, "4bf92f3577b34da6a3ce929d0e0e4736");
+    assert_eq!(parsed.parent_id.len(), 16);
+    assert_ne!(parsed.parent_id, "00f067aa0ba902b7");
+    assert!(parsed
+        .parent_id
+        .bytes()
+        .all(|byte| byte.is_ascii_hexdigit()));
+    assert!(parsed.parent_id.bytes().any(|byte| byte != b'0'));
+}

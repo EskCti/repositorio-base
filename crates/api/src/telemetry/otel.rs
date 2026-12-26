@@ -1,8 +1,12 @@
-//! Inicialização de tracing estruturado + camada OpenTelemetry OTLP opcional.
+//! Inicialização de tracing estruturado + OpenTelemetry (EP-105).
 
+use opentelemetry_sdk::trace::{Sampler, SdkTracer, SdkTracerProvider};
+use opentelemetry_sdk::Resource;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
+
+use crate::config::{LogFormat, ObservabilitySettings};
 
 /// Resolve o endpoint OTLP apenas quando explicitamente configurado.
 pub fn resolve_otel_endpoint(raw: Option<&str>) -> Option<String> {
@@ -11,53 +15,82 @@ pub fn resolve_otel_endpoint(raw: Option<&str>) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Inicializa o subscriber global: `fmt` sempre; OpenTelemetry apenas com
-/// `OTEL_EXPORTER_OTLP_ENDPOINT` definido (no-op sem coletor).
-pub fn init_tracing() -> Result<(), std::io::Error> {
+/// Inicializa o subscriber global: `fmt` (texto ou JSON) + OpenTelemetry.
+///
+/// O `SdkTracerProvider` fica sempre ativo para gerar/propagar contexto W3C
+/// coerente entre logs e spans; o exportador OTLP/HTTP em lote só é
+/// adicionado quando `OTEL_EXPORTER_OTLP_ENDPOINT` está definido (sem
+/// endpoint o comportamento é no-op de rede).
+pub fn init(settings: &ObservabilitySettings) -> Result<(), std::io::Error> {
     let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    let endpoint =
-        resolve_otel_endpoint(std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT").ok().as_deref());
-    let service_name =
-        std::env::var("OTEL_SERVICE_NAME").unwrap_or_else(|_| "portfolio-api".to_string());
 
-    if let Some(endpoint) = endpoint {
-        let tracer = build_tracer(&endpoint, service_name.clone())?;
-        let otel_layer = tracing_opentelemetry::layer().with_tracer(tracer);
-        tracing_subscriber::registry()
-            .with(env_filter)
-            .with(tracing_subscriber::fmt::layer())
-            .with(otel_layer)
-            .try_init()
-            .map_err(std::io::Error::other)?;
-        return Ok(());
+    match settings.log_format {
+        LogFormat::Json => {
+            let tracer = build_tracer(settings)?;
+            tracing_subscriber::registry()
+                .with(env_filter)
+                .with(
+                    tracing_subscriber::fmt::layer()
+                        .json()
+                        .with_current_span(true)
+                        .with_span_list(true),
+                )
+                .with(tracing_opentelemetry::layer().with_tracer(tracer))
+                .try_init()
+                .map_err(std::io::Error::other)
+        }
+        LogFormat::Text => {
+            let tracer = build_tracer(settings)?;
+            tracing_subscriber::registry()
+                .with(env_filter)
+                .with(tracing_subscriber::fmt::layer())
+                .with(tracing_opentelemetry::layer().with_tracer(tracer))
+                .try_init()
+                .map_err(std::io::Error::other)
+        }
     }
-
-    tracing_subscriber::registry()
-        .with(env_filter)
-        .with(tracing_subscriber::fmt::layer())
-        .try_init()
-        .map_err(std::io::Error::other)
 }
 
-fn build_tracer(
-    endpoint: &str,
-    service_name: String,
-) -> Result<opentelemetry_sdk::trace::SdkTracer, std::io::Error> {
-    use opentelemetry::trace::TracerProvider as _;
-    use opentelemetry_otlp::{SpanExporter, WithExportConfig};
-    use opentelemetry_sdk::trace::SdkTracerProvider;
-    use opentelemetry_sdk::Resource;
+fn build_tracer(settings: &ObservabilitySettings) -> Result<SdkTracer, std::io::Error> {
+    use opentelemetry::KeyValue;
+    use opentelemetry::{trace::TracerProvider as _, InstrumentationScope};
 
-    let exporter = SpanExporter::builder()
+    let resource = Resource::builder()
+        .with_service_name(settings.service_name.clone())
+        .with_attributes(vec![KeyValue::new(
+            "service.version",
+            env!("CARGO_PKG_VERSION"),
+        )])
+        .build();
+    let sampler = Sampler::ParentBased(Box::new(Sampler::TraceIdRatioBased(
+        settings.otel_sample_ratio,
+    )));
+
+    let builder = SdkTracerProvider::builder()
+        .with_sampler(sampler)
+        .with_resource(resource);
+    let builder = if let Some(endpoint) = &settings.otel_endpoint {
+        let exporter = build_exporter(endpoint)?;
+        builder.with_batch_exporter(exporter)
+    } else {
+        builder
+    };
+    let provider = builder.build();
+    Ok(provider.tracer_with_scope(
+        InstrumentationScope::builder("portfolio-api")
+            .with_version(env!("CARGO_PKG_VERSION"))
+            .build(),
+    ))
+}
+
+fn build_exporter(endpoint: &str) -> Result<opentelemetry_otlp::SpanExporter, std::io::Error> {
+    use opentelemetry_otlp::{SpanExporter, WithExportConfig};
+
+    SpanExporter::builder()
         .with_http()
         .with_endpoint(endpoint.to_string())
         .build()
-        .map_err(|error| std::io::Error::other(error.to_string()))?;
-    let provider = SdkTracerProvider::builder()
-        .with_batch_exporter(exporter)
-        .with_resource(Resource::builder().with_service_name(service_name).build())
-        .build();
-    Ok(provider.tracer("portfolio-api"))
+        .map_err(|error| std::io::Error::other(error.to_string()))
 }
 
 #[cfg(test)]
@@ -72,5 +105,22 @@ mod tests {
             resolve_otel_endpoint(Some(" http://localhost:4318 ")),
             Some("http://localhost:4318".to_string())
         );
+    }
+
+    #[test]
+    fn build_tracer_without_endpoint_is_noop_and_successful() {
+        let settings = ObservabilitySettings::default();
+        let tracer = build_tracer(&settings).expect("tracer without endpoint");
+        let _ = format!("{tracer:?}");
+        let custom = ObservabilitySettings {
+            otel_sample_ratio: 0.25,
+            ..ObservabilitySettings::default()
+        };
+        build_tracer(&custom).expect("tracer with ratio");
+    }
+
+    #[test]
+    fn build_exporter_rejects_invalid_endpoint() {
+        assert!(build_exporter("http://[").is_err());
     }
 }

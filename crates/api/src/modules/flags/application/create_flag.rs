@@ -13,9 +13,10 @@ use crate::modules::flags::domain::{
 };
 use crate::modules::identity::domain::Role;
 use crate::telemetry::metrics;
+use crate::telemetry::spans;
 
 use super::dto::{CreateFlagInDTO, FeatureFlagOutDTO};
-use super::{forbidden, invalidate_flag_cache};
+use super::{forbidden, invalidate_flag_cache, message_list};
 
 /// Cria uma feature flag (apenas admin), registra auditoria e invalida cache.
 pub struct CreateFlagUseCase {
@@ -47,9 +48,10 @@ impl CreateFlagUseCase {
             "flag_change",
             action = "created",
             key = %input.key,
-            environment = %input.environment
+            environment = %input.environment,
+            error = tracing::field::Empty
         );
-        async move {
+        let result = async move {
             if !FlagsPolicy::can_manage(actor_role) {
                 return Err(forbidden());
             }
@@ -86,8 +88,12 @@ impl CreateFlagUseCase {
             );
             Ok(FeatureFlagOutDTO::from_flag(&flag))
         }
-        .instrument(span)
-        .await
+        .instrument(span.clone())
+        .await;
+        if let Err(errors) = &result {
+            spans::record_error(&span, message_list(errors).join("; "));
+        }
+        result
     }
 }
 
@@ -243,6 +249,39 @@ mod tests {
             .unwrap_err();
         assert_eq!(errors.as_slice()[0].message(), FLAG_KEY_CONFLICT);
         assert_eq!(flags.count(), 1);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn failed_creation_marks_flag_change_span_as_error() {
+        use crate::telemetry::spans::test_support::capture_logs;
+
+        let flags = Arc::new(FakeFeatureFlagRepository::new());
+        flags.fail_insert();
+        let audit = Arc::new(FakeFlagAuditRepository::new());
+        let cache = Arc::new(FakeFlagCache::new());
+        let (buffer, guard) = capture_logs();
+        let errors = use_case(flags, audit, cache)
+            .execute(Role::Admin, sample_actor(), input())
+            .await
+            .unwrap_err();
+        drop(guard);
+        assert_eq!(errors.as_slice()[0].message(), "database error");
+
+        let captured = buffer.contents();
+        let lines: Vec<serde_json::Value> = captured
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json log"))
+            .collect();
+        let error_event = lines
+            .iter()
+            .find(|line| line["fields"]["message"] == "operation failed")
+            .unwrap_or_else(|| panic!("missing flag error event: {captured}"));
+        assert_eq!(error_event["fields"]["error"], true);
+        assert_eq!(error_event["fields"]["reason"], "database error");
+        let span = &error_event["span"];
+        assert_eq!(span["action"], "created");
+        assert_eq!(span["key"], "checkout-v2");
+        assert_eq!(span["error"], true);
     }
 
     #[tokio::test]
