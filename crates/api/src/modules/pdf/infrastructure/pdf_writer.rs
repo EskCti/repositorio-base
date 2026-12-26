@@ -14,7 +14,7 @@ use crate::modules::pdf::domain::layout::{
     DrawItem, LineSegment, PageLayout, ReportLayout, TextLine,
 };
 use crate::modules::pdf::domain::{PdfReport, ReportTemplate};
-use crate::telemetry::metrics;
+use crate::telemetry::{metrics, spans};
 
 const PDF_HEADER: &[u8] = b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
 const LINE_WIDTH: &str = "0.5";
@@ -332,7 +332,14 @@ impl PdfChunkStream {
     pub fn new(report: PdfReport, chunk_bytes: usize) -> Self {
         let template = report.template().as_str();
         let generator = PdfGenerator::new(report, chunk_bytes);
-        let span = tracing::info_span!("pdf_generate", template);
+        let span = tracing::info_span!(
+            "pdf_generate",
+            template,
+            status = tracing::field::Empty,
+            pages = tracing::field::Empty,
+            bytes = tracing::field::Empty,
+            error = tracing::field::Empty
+        );
         Self {
             generator,
             span,
@@ -345,7 +352,7 @@ impl PdfChunkStream {
         self.generator.template
     }
 
-    fn record(&mut self, status: &str) {
+    fn record(&mut self, status: &str, reason: Option<&str>) {
         if self.recorded {
             return;
         }
@@ -355,14 +362,17 @@ impl PdfChunkStream {
         if status == "completed" {
             metrics::record_pdf_bytes(template, self.generator.byte_offset);
         }
-        tracing::info!(
-            parent: &self.span,
-            template,
-            status,
-            pages = self.generator.page_objects.len(),
-            bytes = self.generator.byte_offset,
-            "pdf generated"
-        );
+        let pages = self.generator.page_objects.len();
+        let bytes = self.generator.byte_offset;
+        self.span.record("status", status);
+        self.span.record("pages", pages);
+        self.span.record("bytes", bytes);
+        if let Some(reason) = reason {
+            spans::record_error(&self.span, reason);
+        }
+        self.span.in_scope(|| {
+            tracing::info!(template, status, pages, bytes, "pdf generated");
+        });
     }
 }
 
@@ -380,12 +390,12 @@ impl Stream for PdfChunkStream {
             Ok(Some(chunk)) => Poll::Ready(Some(Ok(Bytes::from(chunk)))),
             Ok(None) => {
                 this.finished = true;
-                this.record("completed");
+                this.record("completed", None);
                 Poll::Ready(None)
             }
             Err(error) => {
                 this.finished = true;
-                this.record("failed");
+                this.record("failed", Some(&error));
                 Poll::Ready(Some(Err(std::io::Error::other(error))))
             }
         }
@@ -638,5 +648,49 @@ mod tests {
         let debug = format!("{stream:?}");
         assert!(debug.contains("custom"));
         assert!(debug.contains("256"));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn stream_records_span_attributes_and_error() {
+        use crate::telemetry::spans::test_support::capture_logs;
+
+        let (buffer, guard) = capture_logs();
+        let mut stream = PdfChunkStream::new(sample_report("Relatório"), 512);
+        while let Some(item) = stream.next().await {
+            item.expect("chunk");
+        }
+        drop(guard);
+        let generated = buffer.contents();
+        let generated_lines: Vec<serde_json::Value> = generated
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json log"))
+            .collect();
+        let completion = generated_lines
+            .iter()
+            .find(|line| line["fields"]["message"] == "pdf generated")
+            .unwrap_or_else(|| panic!("missing pdf generated log: {generated}"));
+        assert_eq!(completion["span"]["name"], "pdf_generate");
+        assert_eq!(completion["span"]["template"], "custom");
+        assert_eq!(completion["span"]["status"], "completed");
+        assert!(completion["span"]["pages"].as_u64().unwrap_or(0) >= 1);
+        assert!(completion["span"]["bytes"].as_u64().unwrap_or(0) > 0);
+
+        let (failed_buffer, failed_guard) = capture_logs();
+        let mut failing = PdfChunkStream::new(sample_report("Relatório"), 512);
+        failing.record("failed", Some("boom"));
+        drop(failed_guard);
+        let failed = failed_buffer.contents();
+        let failed_lines: Vec<serde_json::Value> = failed
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json log"))
+            .collect();
+        let error_event = failed_lines
+            .iter()
+            .find(|line| line["fields"]["message"] == "operation failed")
+            .unwrap_or_else(|| panic!("missing error log: {failed}"));
+        assert_eq!(error_event["fields"]["error"], true);
+        assert_eq!(error_event["fields"]["reason"], "boom");
+        assert_eq!(error_event["span"]["status"], "failed");
+        assert_eq!(error_event["span"]["error"], true);
     }
 }

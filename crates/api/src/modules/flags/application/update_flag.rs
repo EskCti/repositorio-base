@@ -13,9 +13,10 @@ use crate::modules::flags::domain::{
 };
 use crate::modules::identity::domain::Role;
 use crate::telemetry::metrics;
+use crate::telemetry::spans;
 
 use super::dto::{FeatureFlagOutDTO, UpdateFlagInDTO};
-use super::{flag_not_found, forbidden, invalidate_flag_cache};
+use super::{flag_not_found, forbidden, invalidate_flag_cache, message_list};
 
 /// Atualiza parcialmente uma feature flag (apenas admin).
 pub struct UpdateFlagUseCase {
@@ -44,8 +45,13 @@ impl UpdateFlagUseCase {
         flag_id: FlagId,
         input: UpdateFlagInDTO,
     ) -> DomainResult<FeatureFlagOutDTO> {
-        let span = tracing::info_span!("flag_change", action = "updated", flag_id = %flag_id);
-        async move {
+        let span = tracing::info_span!(
+            "flag_change",
+            action = "updated",
+            flag_id = %flag_id,
+            error = tracing::field::Empty
+        );
+        let result = async move {
             if !FlagsPolicy::can_manage(actor_role) {
                 return Err(forbidden());
             }
@@ -87,8 +93,12 @@ impl UpdateFlagUseCase {
             );
             Ok(FeatureFlagOutDTO::from_flag(&flag))
         }
-        .instrument(span)
-        .await
+        .instrument(span.clone())
+        .await;
+        if let Err(errors) = &result {
+            spans::record_error(&span, message_list(errors).join("; "));
+        }
+        result
     }
 }
 

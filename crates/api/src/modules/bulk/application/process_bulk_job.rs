@@ -10,6 +10,7 @@ use crate::modules::bulk::domain::ports::{
 };
 use crate::modules::bulk::domain::{BulkJob, BulkJobStatus, JobId};
 use crate::telemetry::metrics;
+use crate::telemetry::spans;
 
 use super::job_not_found;
 
@@ -60,10 +61,20 @@ impl ProcessBulkJobUseCase {
     }
 
     pub async fn execute(&self, job_id: JobId) -> DomainResult<()> {
-        let span = tracing::info_span!("bulk_job", job_id = %job_id);
-        async move { self.process(job_id).await }
-            .instrument(span)
-            .await
+        let span = tracing::info_span!(
+            "bulk_job",
+            job_id = %job_id,
+            status = tracing::field::Empty,
+            error = tracing::field::Empty
+        );
+        let result = async move { self.process(job_id).await }
+            .instrument(span.clone())
+            .await;
+        if let Err(errors) = &result {
+            span.record("status", "Failed");
+            spans::record_error(&span, join_errors(errors));
+        }
+        result
     }
 
     async fn process(&self, job_id: JobId) -> DomainResult<()> {
@@ -73,6 +84,7 @@ impl ProcessBulkJobUseCase {
             .await?
             .ok_or_else(|| DomainErrors::single("bulk job not found"))?;
         if job.status() != BulkJobStatus::Pending {
+            tracing::Span::current().record("status", job.status().as_str());
             tracing::info!(
                 job_id = %job_id,
                 status = job.status().as_str(),
@@ -205,6 +217,7 @@ impl ProcessBulkJobUseCase {
 
         metrics::record_bulk_job(final_status.as_str());
         metrics::record_bulk_rows(success_rows, error_rows);
+        tracing::Span::current().record("status", final_status.as_str());
         tracing::info!(
             job_id = %job_id,
             status = final_status.as_str(),
@@ -226,6 +239,9 @@ impl ProcessBulkJobUseCase {
         job.fail(reason, Utc::now())?;
         self.jobs.update(job).await?;
         metrics::record_bulk_job(BulkJobStatus::Failed.as_str());
+        let current = tracing::Span::current();
+        current.record("status", BulkJobStatus::Failed.as_str());
+        spans::record_error(&current, reason);
         tracing::error!(
             job_id = %job.id(),
             status = BulkJobStatus::Failed.as_str(),
@@ -721,6 +737,50 @@ mod tests {
         assert_eq!(stored.status(), BulkJobStatus::Completed);
         assert_eq!(stored.processed_rows(), 0);
         assert_eq!(stored.error_rows(), 0);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn bulk_span_records_status_and_error_attributes() {
+        use crate::telemetry::spans::test_support::capture_logs;
+
+        let jobs = Arc::new(FakeBulkJobRepository::new());
+        let job = sample_job(4, "xml");
+        let job_id = *job.id();
+        jobs.insert(job);
+        let parser = Arc::new(FakeOrderFileParser::with_error(
+            FileFormat::Xml,
+            DomainErrors::single("XML DTD/ENTITY declarations are not allowed"),
+        ));
+        let use_case = ProcessBulkJobUseCase::new(
+            jobs,
+            Arc::new(FakeBulkOrderRepository::new()),
+            Arc::new(FakeBulkRowErrorRepository::new()),
+            parser,
+            100,
+        );
+
+        let (buffer, guard) = capture_logs();
+        use_case.execute(job_id).await.unwrap();
+        drop(guard);
+
+        let captured = buffer.contents();
+        let lines: Vec<serde_json::Value> = captured
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json log"))
+            .collect();
+        let error_event = lines
+            .iter()
+            .find(|line| line["fields"]["message"] == "operation failed")
+            .unwrap_or_else(|| panic!("missing bulk error event: {captured}"));
+        assert_eq!(error_event["fields"]["error"], true);
+        assert_eq!(
+            error_event["fields"]["reason"],
+            "XML DTD/ENTITY declarations are not allowed"
+        );
+        let span = &error_event["span"];
+        assert_eq!(span["job_id"], job_id.to_string());
+        assert_eq!(span["status"], "Failed");
+        assert_eq!(span["error"], true);
     }
 
     #[test]

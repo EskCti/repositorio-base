@@ -11,9 +11,10 @@ use crate::modules::flags::domain::ports::{
 use crate::modules::flags::domain::{FlagAction, FlagAuditEntry, FlagId, FlagsPolicy};
 use crate::modules::identity::domain::Role;
 use crate::telemetry::metrics;
+use crate::telemetry::spans;
 
 use super::dto::FeatureFlagOutDTO;
-use super::{flag_not_found, forbidden, invalidate_flag_cache};
+use super::{flag_not_found, forbidden, invalidate_flag_cache, message_list};
 
 /// Arquiva uma feature flag (apenas admin); arquivamento repetido é conflito.
 pub struct ArchiveFlagUseCase {
@@ -41,8 +42,13 @@ impl ArchiveFlagUseCase {
         actor_id: Uuid,
         flag_id: FlagId,
     ) -> DomainResult<FeatureFlagOutDTO> {
-        let span = tracing::info_span!("flag_change", action = "archived", flag_id = %flag_id);
-        async move {
+        let span = tracing::info_span!(
+            "flag_change",
+            action = "archived",
+            flag_id = %flag_id,
+            error = tracing::field::Empty
+        );
+        let result = async move {
             if !FlagsPolicy::can_manage(actor_role) {
                 return Err(forbidden());
             }
@@ -75,8 +81,12 @@ impl ArchiveFlagUseCase {
             );
             Ok(FeatureFlagOutDTO::from_flag(&flag))
         }
-        .instrument(span)
-        .await
+        .instrument(span.clone())
+        .await;
+        if let Err(errors) = &result {
+            spans::record_error(&span, message_list(errors).join("; "));
+        }
+        result
     }
 }
 
