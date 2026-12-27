@@ -3,6 +3,7 @@ members = [
     "crates/shared-kernel",
     "crates/api",
     "crates/web-leptos",
+    "crates/mobile-dioxus",
     "crates/mock-protheus",
 ]
 resolver = "2"

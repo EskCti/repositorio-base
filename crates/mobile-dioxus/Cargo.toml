@@ -1,0 +1,37 @@
+[package]
+name = "mobile-dioxus"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "mobile-dioxus"
+path = "src/main.rs"
+
+[features]
+default = []
+desktop = ["dioxus/desktop", "dioxus/launch"]
+mobile = ["dioxus/mobile", "dioxus/launch"]
+
+[dependencies]
+dioxus = { version = "0.7", default-features = false, features = ["lib"] }
+dioxus-router = "0.7"
+serde = { workspace = true }
+serde_json = { workspace = true }
+shared-kernel = { workspace = true }
+async-trait = { workspace = true }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+rand = { workspace = true }
+
+[dev-dependencies]
+dioxus-ssr = "0.7"
+dioxus-history = "0.7"
+axum = { workspace = true }
+http-body-util = { workspace = true }
+tower = { workspace = true }
+tokio = { workspace = true }
