@@ -51,7 +51,7 @@ run_valgrind() {
     return 1
   fi
   local bin
-  bin="$(find target/debug/deps -maxdepth 1 -type f -executable -name "api-*" 2>/dev/null | head -1)"
+  bin="$(find target/debug/deps -maxdepth 1 -type f -executable -name "${PKG}-*" 2>/dev/null | head -1)"
   if [[ -z "$bin" || ! -x "$bin" ]]; then
     echo "Valgrind: test binary not found — build tests first (cargo test --no-run)"
     return 1

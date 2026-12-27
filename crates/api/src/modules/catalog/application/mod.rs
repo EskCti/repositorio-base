@@ -8,6 +8,7 @@ pub mod create_team;
 pub mod create_technology;
 pub mod dto;
 pub mod get_health_dashboard;
+pub mod get_project;
 pub mod get_team;
 pub mod link_project_team;
 pub mod link_project_technology;

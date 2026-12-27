@@ -1,0 +1,9 @@
+[application]
+name = "portfolio-mobile"
+default_platform = "mobile"
+
+[web.app]
+title = "Portfolio Hub Mobile"
+
+[web.resource]
+style = ["assets/style.css"]

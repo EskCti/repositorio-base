@@ -26,7 +26,7 @@
 - **EP-004 [TECH]**: Enablers (OpenAPI + Observability) — 8 pts.
 
 ### Release 2 — R1 (fora do MVP — Won't)
-- **EP-100 [TECH/funcional]**: Mobile Dioxus (Login, Perfil, Projects, Showcase).
+- **EP-100 [TECH/funcional]**: Mobile Dioxus (Login, Perfil, Projects, Showcase) — ✅ implementado (ver §EP-100).
 - **Módulos de vitrine R1**: Gateway, Bulk Process, Feature Flags, PDF, Observability avançada.
 
 > Total MVP: 21 + 103 = **124 story points**.
@@ -752,6 +752,17 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 **Status (2026-12-26)**: ✅ **Implementado (backend + web)** — `crates/api/src/telemetry` com propagação W3C `traceparent` (ingress + egress no `HttpProtheusAdapter`), `X-Trace-Id` em todas as respostas, logs `LOG_FORMAT=text|json` correlacionados, spans `http_request`/`gateway_protheus`/`bulk_job`/`flag_evaluate`/`flag_change`/`pdf_generate` com atributos e `error=true`/status OTel, histograma `http_request_duration_seconds` com `METRICS_LATENCY_BUCKETS`, gauges `http_requests_in_flight`/`process_start_time_seconds`/`app_info` e SDK OTel sempre ativo com exporter OTLP opcional e sampler `OTEL_SAMPLE_RATIO`; `ObservabilitySettings`/`LogFormat` em `config.rs`; web em `crates/web-leptos/src/features/observability` (`/observability` protegido com parser Prometheus, latência média/p95, rotas e contadores de negócio). E2E em `crates/api/tests/observability_e2e.rs` e `gateway_e2e.rs`.
 
 ---
+
+## EP-100 [R1]: Mobile Dioxus
+
+**Descrição**: app mobile Dioxus (iOS/Android via WebView, build desktop para dev) consumindo a API HTTP — Login/Perfil, Home/Dashboard, Projetos (lista/detalhe/criação/edição) e Showcase público (galeria/detalhe) — com sessão/guards, tratamento completo de erros, testes unitários/render/E2E de contrato e pipeline de build nativo opcional.
+**BC/SD**: superfície mobile dos BCs existentes (Identity/Catalog/Showcase; cliente HTTP, não é BC novo) + ajuste aditivo no Catalog (`GET /api/projects/{id}`)
+**Dependências**: EP-000, EP-001, EP-002, EP-003, EP-004
+**Release**: R1 (pós-MVP)
+**OpenSpec**: `ep-100-mobile-dioxus`
+**Status (2026-12-27)**: ✅ **Implementado (mobile + endpoint Catalog)** — `crates/mobile-dioxus` (Dioxus 0.7.10, features padrão host sem renderer + `desktop`/`mobile`; Clean Architecture por feature `identity`/`catalog`/`showcase`; `ApiClient` tipado com `DUX_API_BASE_URL` compile-time/override injetável, `ApiError::Unauthorized(Vec<String>)`/`External(Vec<String>)` preservando `{errors:[...]}` (RN-008), retry GET 5xx/timeout com atraso configurável, sem retry 4xx e `204` no logout; `SessionManager`/`SessionState` puro + `SessionStoragePort` in-memory + `AuthStore` reativo; `AppServices` composition root; telas Login/Perfil/Home/Projetos lista-detalhe-formulário/Showcase galeria-detalhe; rotas tipadas `/projects/new` antes de `:id` + guards `PrivateRoute`/`PublicOnlyRoute`; `ProjectDraft` com validação local acumulada e `Archived` somente leitura; cache `TtlCache` apenas no Showcase público; CSS estático; 67 testes unitários (domínio/aplicação/services/guards) + 12 render tests com `dioxus-ssr` em `tests/render_screens.rs` + 8 E2E de contrato em `tests/e2e_flows.rs` com stub Axum em porta efêmera). No Catalog, novo `GET /api/projects/{id}` (`AuthUser`, `200 ProjectOutDTO`, `401`, `404 {errors}`, OpenAPI `/docs` e cobertura em `catalog_e2e.rs`). CI com gate de cobertura mobile domain+application ≥95%, `scripts/check-mobile-boundaries.sh`, `Dockerfile`/`Cargo.lock` atualizados, `scripts/check-memory-rs.sh` por pacote e workflow `mobile-native.yml` apenas manual/tag (`dx` 0.7.10, sem assinatura). Docs em `crates/mobile-dioxus/AGENTS.md`.
+
+---
 ---
 
 ## Cobertura de RN nas tasks (RN-001..RN-009)
@@ -797,4 +808,4 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 1. `openspec-propose "bootstrap-portfolio-base"` → `openspec-apply-change` (EP-000).
 2. Por BC: `openspec-propose "ep-XXX-<bc>"` → `openspec-apply-change` → `openspec-archive-change`.
 3. Manter `backlog.md` como fonte única de tasks; registrar mudanças pós-baseline em T08/T09.
-4. Mobile (R1): abrir `openspec-propose "ep-100-mobile-dioxus"` com `config-mobile-dioxus-rs`.
+4. Mobile (R1): implementado em `ep-100-mobile-dioxus` (ver §EP-100 e `crates/mobile-dioxus/AGENTS.md`).

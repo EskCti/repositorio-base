@@ -76,6 +76,15 @@ jobs:
           cargo llvm-cov -p api --lib --summary-only --fail-under-lines 95
           --ignore-filename-regex '(identity|catalog|showcase|gateway|bulk|flags|pdf)/(infrastructure|interfaces)'
 
+      - name: Mobile domain/application boundary check
+        run: bash scripts/check-mobile-boundaries.sh
+
+      # Gate de cobertura do app mobile: apenas domain+application (≥95%).
+      - name: Coverage gate — mobile-dioxus domain+application ≥95%
+        run: >-
+          cargo llvm-cov -p mobile-dioxus --lib --summary-only --fail-under-lines 95
+          --ignore-filename-regex '(infrastructure|presentation|services|navigation|widgets|shared|app\.rs|main\.rs)'
+
   build-images:
     name: build docker images
     needs: quality
@@ -123,6 +132,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Memory leak check (LeakSanitizer)
+        run: bash scripts/check-memory-rs.sh
+
+      - name: Memory leak check (mobile-dioxus)
+        env:
+          MEMORY_CHECK_PACKAGE: mobile-dioxus
         run: bash scripts/check-memory-rs.sh
 
   gitleaks:

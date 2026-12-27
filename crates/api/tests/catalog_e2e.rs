@@ -188,6 +188,51 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(created["tech_ids"].as_array().map(Vec::len), Some(1));
     let project_id = created["id"].as_str().expect("project id").to_string();
 
+    // --- Detalhe por id: 200 preserva descrição/vínculos ---
+    let (status, detail) = send(
+        &app,
+        request(
+            Method::GET,
+            &format!("/api/projects/{project_id}"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["id"].as_str(), Some(project_id.as_str()));
+    assert_eq!(detail["name"].as_str(), Some("Atlas"));
+    assert_eq!(detail["description"].as_str(), Some("projeto"));
+    assert_eq!(detail["team_ids"].as_array().map(Vec::len), Some(1));
+    assert_eq!(detail["tech_ids"].as_array().map(Vec::len), Some(1));
+    assert!(detail["archived_at"].is_null());
+
+    // --- Detalhe por id: 401 sem token e 404 inexistente ---
+    let (status, _) = send(
+        &app,
+        request(
+            Method::GET,
+            &format!("/api/projects/{project_id}"),
+            None,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, missing) = send(
+        &app,
+        request(
+            Method::GET,
+            &format!("/api/projects/{}", uuid::Uuid::new_v4()),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(missing["errors"].as_array().is_some());
+
     // --- Edita (200) → InProgress ---
     let (status, updated) = send(
         &app,
@@ -276,6 +321,21 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(archived["status"].as_str(), Some("Archived"));
     assert!(archived["archived_at"].as_str().is_some());
+
+    // --- Detalhe por id: 200 após arquivamento preserva archived_at ---
+    let (status, archived_detail) = send(
+        &app,
+        request(
+            Method::GET,
+            &format!("/api/projects/{project_id}"),
+            None,
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(archived_detail["status"].as_str(), Some("Archived"));
+    assert!(archived_detail["archived_at"].as_str().is_some());
 
     // --- Arquivar novamente (400 — terminal) ---
     let (status, _) = send(

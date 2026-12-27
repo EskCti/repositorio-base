@@ -16,7 +16,8 @@ interfaces): aggregates `Project`/`Team`/`Technology`, VOs, portas de escrita/le
 e endpoints `/api/projects*`, `/api/teams*`, `/api/technologies*`, `/api/health-dashboard` (Bearer via
 `AuthUser`, DEC-018), com migrations `0003_catalog_projects`, `0004_catalog_teams` e
 `0005_catalog_technologies`. A validação de owner usa o `UserDirectoryPort` publicado pelo Identity
-(DEC-013).
+(DEC-013). Pós-EP-100: `GET /api/projects/{id}` (`AuthUser`, `ProjectOutDTO` via
+`GetProjectUseCase`, `404 {errors}`, `400` path inválido) expõe o detalhe/edição e está no OpenAPI.
 **EP-003 Showcase (backend)** implementado em `modules/showcase` (domain/application/infrastructure/
 interfaces): VOs + aggregate `ShowcaseEntry` (DEC-014), portas de escrita/leitura, adapters sqlx,
 seed idempotente (`seed/ideas.json`, `SeedShowcaseUseCase`, runner `SHOWCASE_SEED_ON_BOOT=1`),
