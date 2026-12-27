@@ -1,3 +1,5 @@
+#![allow(unreachable_code)]
+
 use dioxus::prelude::*;
 use dioxus_router::Routable;
 
@@ -10,7 +12,6 @@ use crate::features::identity::presentation::{LoginScreen, ProfileScreen};
 use crate::features::showcase::presentation::{ShowcaseDetailScreen, ShowcaseGalleryScreen};
 
 /// Rotas tipadas do app. `/projects/new` precisa vir antes da rota dinâmica `:id`.
-#[allow(unreachable_code)]
 #[derive(Clone, Routable, PartialEq, Debug)]
 pub enum Route {
     #[route("/login")]
