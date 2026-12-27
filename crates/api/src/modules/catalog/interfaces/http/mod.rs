@@ -12,7 +12,10 @@ pub fn catalog_routes() -> Router<AppState> {
             "/api/projects",
             get(handlers::list_projects).post(handlers::create_project),
         )
-        .route("/api/projects/{id}", put(handlers::update_project))
+        .route(
+            "/api/projects/{id}",
+            get(handlers::get_project).put(handlers::update_project),
+        )
         .route(
             "/api/projects/{id}/archive",
             post(handlers::archive_project),

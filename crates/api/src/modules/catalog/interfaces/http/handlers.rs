@@ -19,6 +19,7 @@ use crate::modules::catalog::application::dto::{
     TeamOutDTO, TeamSummaryOutDTO, TeamUpdateInDTO, TechnologyInDTO, TechnologyOutDTO,
 };
 use crate::modules::catalog::application::get_health_dashboard::GetHealthDashboardQuery;
+use crate::modules::catalog::application::get_project::GetProjectUseCase;
 use crate::modules::catalog::application::get_team::GetTeamUseCase;
 use crate::modules::catalog::application::link_project_team::LinkProjectTeamUseCase;
 use crate::modules::catalog::application::link_project_technology::LinkProjectTechnologyUseCase;
@@ -118,6 +119,33 @@ pub async fn create_project(
         .await
         .map_err(map_projects_error)?;
     Ok((StatusCode::CREATED, Json(output)))
+}
+
+/// Lê um projeto por id (detalhe/edição).
+#[utoipa::path(
+    tag = "catalog",
+    get,
+    path = "/api/projects/{id}",
+    params(("id", description = "ID do projeto")),
+    responses(
+        (status = 200, description = "Projeto", body = ProjectOutDTO),
+        (status = 400, description = "ID inválido", body = ErrorResponse),
+        (status = 401, description = "Não autenticado", body = ErrorResponse),
+        (status = 404, description = "Projeto não encontrado", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn get_project(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<ProjectOutDTO>, ApiError> {
+    let Path(id) = path.map_err(|_| map_path_rejection())?;
+    let output = GetProjectUseCase::new(project_repository(&state))
+        .execute(id)
+        .await
+        .map_err(map_projects_error)?;
+    Ok(Json(output))
 }
 
 /// Edita um projeto existente.

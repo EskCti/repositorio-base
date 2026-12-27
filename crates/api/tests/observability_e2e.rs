@@ -269,7 +269,7 @@ async fn health_metrics_and_trace_artifacts_work() {
         Some("00-11111111111111111111111111111111-2222222222222222-01"),
     )
     .await;
-    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(
         headers
             .get("x-trace-id")
