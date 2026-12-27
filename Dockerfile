@@ -14,17 +14,21 @@ RUN apt-get update \
 # compile-time a partir de `crates/api/../../migrations`).
 COPY Cargo.toml Cargo.lock ./
 COPY migrations ./migrations
+COPY seed ./seed
 COPY crates/shared-kernel/Cargo.toml crates/shared-kernel/Cargo.toml
 COPY crates/api/Cargo.toml crates/api/Cargo.toml
 COPY crates/web-leptos/Cargo.toml crates/web-leptos/Cargo.toml
+COPY crates/mobile-dioxus/Cargo.toml crates/mobile-dioxus/Cargo.toml
 COPY crates/mock-protheus/Cargo.toml crates/mock-protheus/Cargo.toml
 
 # Stubs para cachear dependências antes do código real.
-RUN mkdir -p crates/shared-kernel/src crates/api/src crates/web-leptos/src crates/mock-protheus/src \
+RUN mkdir -p crates/shared-kernel/src crates/api/src crates/web-leptos/src crates/mobile-dioxus/src crates/mock-protheus/src \
   && printf 'pub fn placeholder() {}\n' > crates/shared-kernel/src/lib.rs \
   && printf 'fn main() {}\n' > crates/api/src/main.rs \
   && printf '' > crates/web-leptos/src/lib.rs \
   && printf 'fn main() {}\n' > crates/web-leptos/src/main.rs \
+  && printf 'pub fn placeholder() {}\n' > crates/mobile-dioxus/src/lib.rs \
+  && printf 'fn main() {}\n' > crates/mobile-dioxus/src/main.rs \
   && printf 'pub fn placeholder() {}\n' > crates/mock-protheus/src/lib.rs \
   && printf 'fn main() {}\n' > crates/mock-protheus/src/main.rs
 
@@ -32,6 +36,8 @@ RUN cargo build --release -p api --locked
 
 # Código real.
 COPY crates ./crates
+
+RUN find crates -name '*.rs' -exec touch {} +
 
 RUN cargo build --release -p api --locked
 
