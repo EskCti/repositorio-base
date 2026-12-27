@@ -7,7 +7,7 @@ Monorepo **Rust full-stack** (Cargo workspace único) implementando o **Portfoli
 
 Topologia: **monólito modular** — um módulo por Bounded Context dentro de `crates/api`,
 comunicação in-process via portas, referências por ID e Postgres com ownership de schema
-por módulo (DEC-001). Banco único. Mobile Dioxus fica **fora do MVP** (R1).
+por módulo (DEC-001). Banco único. Mobile Dioxus foi entregue no R1 (EP-100).
 
 Fonte de verdade de planejamento/modelagem: `docs/planning/portfolio-base/` e
 `docs/modeling/portfolio-base/`. O backlog canônico é `docs/planning/portfolio-base/backlog.md`
@@ -40,6 +40,7 @@ Fonte de verdade de planejamento/modelagem: `docs/planning/portfolio-base/` e
 - **EP-103 Feature Flags (R1) implementado (backend + web)**: `crates/api/src/modules/flags` (VOs/aggregate `FeatureFlag`, avaliação determinística SHA-256, `FlagsPolicy` admin-only, portas/cache/repos sqlx, use cases `Create/Update/Archive/Get/List/ListHistory/Evaluate`) com endpoints `POST/GET /api/flags`, `GET/PUT /api/flags/{id}`, `POST /api/flags/{id}/archive`, `GET /api/flags/{id}/history` e `GET /api/flags/evaluate/{environment}/{key}` (Bearer JWT, `X-Cache: HIT|MISS`, `ApiError::Conflict` 409); migration `0008_feature_flags.sql` (`feature_flags` + `feature_flag_audit`); cache in-memory com TTL (`FLAGS_CACHE_TTL_SECONDS`) e invalidação em mutações; métricas `feature_flag_evaluations_total`/`feature_flags_changes_total` e OpenAPI `/docs`. Web em `crates/web-leptos/src/features/flags` (`/flags` lista/filtros/criação e `/flags/{id}` edição/arquivamento/histórico/simulador de avaliação). E2E em `crates/api/tests/flags_e2e.rs`.
 - **EP-104 PDF (R1) implementado (backend + web)**: `crates/api/src/modules/pdf` (VOs/aggregate `PdfReport` com validação acumulada, layout A4 lazy com paginação/wrap/tabelas, writer PDF 1.4 próprio em streaming `PdfChunkStream` com `xref`/offsets reais e `Chunks ≤ PDF_CHUNK_BYTES`, fonte `CatalogPortfolioSource` sobre portas de leitura do Catalog) com endpoints `GET /api/pdf/reports/portfolio` e `POST /api/pdf/reports/custom` (Bearer JWT de qualquer papel, `application/pdf`, `Content-Disposition`/`no-store`/`nosniff`, sem `Content-Length`); config `PdfSettings` (`PDF_MAX_SECTIONS`, `PDF_MAX_ROWS`, `PDF_CHUNK_BYTES`), métricas `pdf_documents_generated_total`/`pdf_bytes_generated_total`, span `pdf_generate` e OpenAPI `/docs`. Web em `crates/web-leptos/src/features/pdf` (`/pdf` com download do portfólio e relatório customizado via `Blob`). E2E em `crates/api/tests/pdf_e2e.rs`.
 - **EP-105 Observability (R1) implementado (backend + web)**: `crates/api/src/telemetry` evolui a observabilidade transversal com propagação W3C Trace Context (`traceparent` ingress/egress no Gateway + header `X-Trace-Id` em todas as respostas), logs `text|json` correlacionados (`LOG_FORMAT`), spans `http_request`/`gateway_protheus`/`bulk_job`/`flag_evaluate`/`flag_change`/`pdf_generate` com atributos e marcação de erro, histograma `http_request_duration_seconds` configurável (`METRICS_LATENCY_BUCKETS`), gauge `http_requests_in_flight`, `process_start_time_seconds`/`app_info` e OTel sempre ativo com exporter OTLP opcional e sampler (`OTEL_SAMPLE_RATIO`). Config `ObservabilitySettings`/`LogFormat` em `crates/api/src/config.rs`; web admin em `crates/web-leptos/src/features/observability` (`/observability` protegido com parser Prometheus, média/p95, rotas e contadores de negócio). E2E em `crates/api/tests/observability_e2e.rs` e `gateway_e2e.rs`.
+- **EP-100 Mobile Dioxus (R1) implementado (mobile + endpoint Catalog)**: `crates/mobile-dioxus` (Dioxus 0.7.10, features padrão host sem renderer + `desktop`/`mobile`; Clean Architecture por feature `identity`/`catalog`/`showcase`; `ApiClient` tipado com `DUX_API_BASE_URL`, preservação de `{errors:[...]}`, retry GET 5xx/timeout, `204` no logout e invalidação em `401` autenticado; `SessionManager`/`AuthStore` em memória; `AppServices` composition root; telas Login/Perfil/Home/Projetos lista-detalhe-formulário/Showcase galeria-detalhe; rotas tipadas + guards reativos; render tests `dioxus-ssr` + E2E de contrato `tests/e2e_flows.rs` com stub Axum; gate de cobertura domain+application no CI e `scripts/check-mobile-boundaries.sh`). No Catalog, novo `GET /api/projects/{id}` (`AuthUser`, `ProjectOutDTO`, `404 {errors}`, OpenAPI e `catalog_e2e.rs`). Workflow nativo `mobile-native.yml` apenas manual/tag (`dx` 0.7.10, sem assinatura). Detalhes em `crates/mobile-dioxus/AGENTS.md`.
 - Estrutura-alvo de módulos: `crates/api/src/modules/<bc>/{domain,application,infrastructure,interfaces}`.
 
 ## 3. Mapa de módulos
@@ -49,6 +50,7 @@ Fonte de verdade de planejamento/modelagem: `docs/planning/portfolio-base/` e
 | `crates/shared-kernel` | Rust (lib pura) | `DomainResult<T>`, `DomainErrors`, `Entity`, `ValueObject`, `UseCase` | `cargo test -p shared-kernel` | — |
 | `crates/api` | Rust + Axum + sqlx | API REST, `AppState { db: PgPool }`, router raiz, `/health` | `cargo run -p api` / `cargo test -p api` | 4000 |
 | `crates/web-leptos` | Rust + Leptos SSR + Tailwind v4 | Web admin (shell, rotas) consumindo a API via HTTP | `cargo leptos watch` | 3000 |
+| `crates/mobile-dioxus` | Rust + Dioxus 0.7 + reqwest | App mobile (Login/Perfil/Projetos/Showcase) consumindo a API via HTTP | `cargo test -p mobile-dioxus` / `cargo test -p mobile-dioxus --test e2e_flows` | — |
 | `crates/mock-protheus` | Rust + Axum | Mock do ERP Protheus (`/mock/protheus/*`) | `cargo run -p mock-protheus` | 4001 |
 | `migrations/` | SQL (sqlx) | Migrations por módulo; embutidas no boot | `sqlx::migrate!` | — |
 
@@ -129,6 +131,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo llvm-cov -p shared-kernel --summary-only --fail-under-lines 95   # domain do bootstrap
 bash scripts/check-memory-rs.sh                                        # fechamento de épico
+bash scripts/check-mobile-boundaries.sh                                # fronteiras domain/application do mobile
 GET /health = 200
 ```
 
@@ -148,6 +151,11 @@ cargo run -p mock-protheus # :4001 (/mock/protheus/*)
 npm install
 npm run build:css         # Tailwind v4 → crates/web-leptos/style/output.css
 cargo leptos build        # valida SSR + hydrate/wasm
+
+# Mobile (Dioxus — EP-100)
+cargo test -p mobile-dioxus                     # host, sem toolchain móvel
+cargo test -p mobile-dioxus --test e2e_flows    # contrato contra stub HTTP
+bash scripts/check-mobile-boundaries.sh         # domain/application sem Dioxus/reqwest
 cargo leptos watch        # :3000
 
 # Qualidade
