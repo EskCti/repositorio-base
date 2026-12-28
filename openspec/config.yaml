@@ -5,24 +5,104 @@ context: |
   All artifacts must be written in pt-br.
   Keep OpenSpec structural headings and SHALL/MUST keywords in English.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+  Projeto: Portfolio Hub — monorepo Rust full-stack (Cargo workspace único) com monólito
+  modular por Bounded Context em `crates/api/src/modules/<bc>`, `crates/shared-kernel`,
+  `crates/web-leptos` (Leptos SSR), `crates/mobile-dioxus` (Dioxus 0.7.10) e
+  `crates/mock-protheus`. Stack: Axum 0.8, sqlx 0.8 + Postgres, utoipa, Leptos 0.8,
+  Dioxus 0.7 + `dx`.
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+  Arquitetura obrigatória: DDD + Clean/Hexagonal Architecture. Cada BC segue
+  `domain -> application -> infrastructure -> interfaces::http` no backend e
+  `domain -> application -> infrastructure -> presentation` em web/mobile. `domain` e
+  `application` são puros (sem Axum/sqlx/Dioxus/reqwest); ports (traits) ficam em
+  `domain::ports`; adapters em `infrastructure`; composition root injeta `Arc<dyn Port>`;
+  handlers HTTP são finos. Erros de domínio usam `shared_kernel::DomainResult<T>` /
+  `DomainErrors` acumulando a lista completa (RN-008); a API responde `{ "errors": [...] }`.
+  Regras de negócio pesadas ficam no backend; web/mobile validam apenas invariantes de
+  apresentação e refletem o contrato HTTP.
+
+  Fontes donas: `AGENTS.md` (raiz e por crate), `docs/modeling/portfolio-base/*`
+  (modelo estratégico/tático e DEC-001..016), `docs/discovery/portfolio-base/*` (RF/RN/RNF),
+  `docs/planning/portfolio-base/backlog.md` e `.opencode/skills/skills-standards.md`.
+  Antes de gerar os artefatos, leia `AGENTS.md`, os documentos donos do BC afetado e carregue
+  via skill tool as skills pertinentes: `req-ddd-modeling`, `architecture-assessment` (quando
+  avaliar arquitetura), `req-agile-planning` (para tasks) e as skills Rust da stack —
+  backend: `config-new-module-rs`, `config-shared-core-rs`, `config-sqlx-rs`, `core-entity-rs`,
+  `core-value-object-rs`, `core-domain-service-rs`, `core-repository-rs`, `core-dto-rs`,
+  `core-use-case-rs`, `core-query-cqrs-rs`, `backend-data-rs`, `backend-controller-rs`,
+  `api-docs-rs`; web: `frontend-entity-leptos`, `frontend-usecase-leptos`,
+  `frontend-repository-leptos`, `frontend-page-leptos`, `frontend-form-leptos`; mobile:
+  `backend-dioxus-api-client-rs`, `core-dioxus-state-rs`, `core-dioxus-navigation-rs`,
+  `core-dioxus-screen-rs`, `core-dioxus-widget-rs`, `config-mobile-dioxus-rs`; qualidade/infra:
+  `test-unit-rs`, `test-e2e-rs`, `test-dioxus-unit-rs`, `test-dioxus-e2e-rs`, `config-cicd-rs`,
+  `config-docker-rs`, `config-dioxus-cicd-rs`.
+
+  `specs` descrevem apenas comportamento observável (sem detalhes internos); `design` registra
+  decisões DDD/Clean/Hexagonal e trade-offs; `tasks` seguem ordem inside-out e referenciam
+  skill + agent por task.
+
+rules:
+  proposal:
+    - >-
+      Delimite o escopo por Bounded Context e superfície (API/web/mobile): cite endpoints,
+      contratos, crates e camadas afetados, impacto em docs/modeling/backlog e capabilities
+      OpenSpec.
+    - >-
+      Explicite o que está fora de escopo. A proposta não contém implementação/código.
+    - >-
+      Aplique a arquitetura DDD + Clean/Hexagonal esperada (sem violar camadas) e liste as
+      skills Rust/Leptos/Dioxus a consultar na implementação.
+  specs:
+    - >-
+      Descreva apenas comportamento observável e contrato (SHALL/MUST, WHEN/THEN), sem nomes
+      de classes/funções/bibliotecas ou passos de implementação.
+    - >-
+      Inclua cenários de sucesso, validação/erros com `{ "errors": [...] }` (lista completa,
+      RN-008), autenticação/autorização e estados vazios/limite quando aplicáveis.
+    - >-
+      Preserve o `<capability-path>` existente em `openspec/specs/` ou crie em kebab-case; o
+      delta não mistura detalhes de implementação.
+  design:
+    - >-
+      Aplique DDD tático (BCs, agregados, entidades, VOs, domain services, eventos) e
+      Clean/Hexagonal (ports em `domain`, adapters em `infrastructure`, composition root).
+    - >-
+      Respeite a direção de dependência `domain -> application -> infrastructure -> interfaces`
+      (ou `presentation`): domain/application sem Axum/sqlx/Dioxus/reqwest; erros via
+      `shared_kernel::DomainResult`/`DomainErrors` (RN-008) com lista completa.
+    - >-
+      Cite as skills consultadas e as decisões arquiteturais/trade-offs; registre overrides de
+      convenção do projeto (`AGENTS.md` do crate) quando diferirem dos defaults das skills.
+    - >-
+      Inclua plano de testes/cobertura ≥95% em domain+application, E2E de fluxo crítico,
+      CI/memory-check Rust e riscos/rollback (sem implementar código).
+  tasks:
+    - >-
+      Organize em tasks pequenas e verificáveis na ordem inside-out: domain (VO/entity/service/
+      ports) -> application (DTO/use case/query) -> infrastructure (persistence/migration) ->
+      interfaces/http -> web/mobile presentation -> testes -> CI/docs/DoD.
+    - >-
+      Cada task MUST citar a skill e o agent (`Agent (display_name)`) concretos da stack Rust e
+      o critério de verificação (comandos de fmt/clippy/test/coverage/E2E aplicáveis).
+    - >-
+      Inclua tasks finais de cobertura ≥95% domain+application, E2E de fluxo crítico,
+      `cargo fmt/clippy/test`, memory-check (Rust), atualização de AGENTS/backlog e validação
+      OpenSpec.
+
+operations:
+  apply:
+    guidance:
+      - >-
+        Execute as tasks na ordem e carregue as skills referenciadas por cada task; não crie
+        adapter HTTP em tela/handler nem regra de domínio fora de domain/application.
+      - >-
+        Ao concluir cada task, rode os comandos de verificação indicados; só marque `- [x]`
+        após comportamento completo e testes verdes.
+      - >-
+        Mantenha `tasks.md` sincronizado e rode o DoD do `AGENTS.md` raiz antes de propor
+        archive/merge.
+  archive:
+    guidance:
+      - >-
+        Verifique o DoD (fmt/clippy/test/coverage/E2E/CI/boundary/memory-check em Rust) e
+        sincronize as delta specs antes de mover o change para o archive.
