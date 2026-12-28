@@ -88,6 +88,20 @@ Fonte de verdade de planejamento/modelagem: `docs/planning/portfolio-base/` e
 → `backend-controller-rs` → `frontend-*-leptos`) → testes/coverage → CI verde.
 EP-000 é o gate inicial (`cargo test -p shared-kernel` + `GET /health`=200 + CI).
 
+### 7.1 Fluxo OpenSpec (propose/apply)
+
+- `/opsx-propose`: siga `openspec/config.yaml` (`context`/`rules`) e leia
+  `docs/modeling/portfolio-base/*` + `AGENTS.md` do crate afetado; carregue via skill tool
+  `req-ddd-modeling` (e `architecture-assessment` quando avaliar arquitetura),
+  `req-agile-planning` para as tasks e as skills Rust da stack por camada (`config-*`,
+  `core-*-rs`, `backend-*-rs`, `frontend-*-leptos`, `core-dioxus-*`,
+  `backend-dioxus-api-client-rs`, `test-*`).
+- `specs` ficam no comportamento observável; `design.md` MUST registrar BCs,
+  agregados/VOs/domain services, ports/adapters, direção de dependências DDD/Clean/Hexagonal,
+  trade-offs e skills consultadas; `tasks.md` MUST seguir ordem inside-out e citar skill +
+  agent por task, com testes/cobertura ≥95% domain+application/E2E/memory-check no fechamento.
+- `/opsx-apply`: execute cada task com as skills indicadas e só conclua com o DoD verde.
+
 ## 8. Decisões de infraestrutura do bootstrap (EP-000)
 
 - **PEND-006 — migrations embutidas**: usamos `sqlx::migrate!("../../migrations")` no boot
@@ -108,8 +122,10 @@ EP-000 é o gate inicial (`cargo test -p shared-kernel` + `GET /health`=200 + CI
 ## 9. Skills disponíveis (deste repositório)
 
 `config-*` (bootstrap/infra), `core-*-rs` (domínio/aplicação), `backend-data-rs`,
-`backend-controller-rs`, `api-docs-rs`, `frontend-*-leptos`, `test-unit-rs`, `test-e2e-rs`,
-`config-docker-rs`, `config-cicd-rs`, `config-agents-md`, `openspec-*`, `git-organized-commits`.
+`backend-controller-rs`, `api-docs-rs`, `frontend-*-leptos`, `core-dioxus-*`,
+`backend-dioxus-api-client-rs`, `config-mobile-dioxus-rs`, `config-dioxus-cicd-rs`,
+`test-unit-rs`, `test-e2e-rs`, `test-dioxus-*`, `config-docker-rs`, `config-cicd-rs`,
+`config-agents-md`, `openspec-*`, `git-organized-commits`.
 
 ## 10. Análise especialista
 
