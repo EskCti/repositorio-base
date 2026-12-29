@@ -25,7 +25,7 @@
 | ID | Subdomínio | Tipo | Responsabilidade | Complexidade | Estratégia |
 |---|---|---|---|---|---|
 | SD-01 | **Catálogo de Portfólio** | **Core** | Projetos, equipes, membros, tecnologias, vínculos e regras de status/saúde. É o diferencial do produto e onde vivem as regras únicas (RN-001..RN-005). | Alta | **Build** (interno, Rust) |
-| SD-02 | **Showcase das Ideias** | Supporting | Catálogo das 20 ideias/módulos como entradas de vitrine (status, release, link, README "Por que esta arquitetura?"). Suporta o Core (narrativa comercial). | Média | **Build** (interno, Rust) |
+| SD-02 | **Showcase das Ideias** | Supporting | Catálogo das 24 entradas de vitrine (20 ideias + trilha Modernização Protheus `21..24`) com status, release, trilha (`Portfolio`/`Protheus`), link e README "Por que esta arquitetura?". Suporta o Core (narrativa comercial) e a vitrine Protheus (problema → método → prova). | Média | **Build** (interno, Rust) |
 | SD-03 | **Identidade e Acesso** | Generic | Usuários, roles (admin/member), senha (hash), emissão/validação de JWT e RBAC. Commodity de qualquer sistema. | Média | **Build** (não há `config-auth-rs`; implementar com `core-*-rs` + `backend-*`) |
 | SD-04 | **Documentação de API** (enabler) | Generic | OpenAPI/Swagger derivado dos DTOs/handlers (`utoipa`), publicado em `/docs`. | Baixa | **Buy** (biblioteca `utoipa`) |
 | SD-05 | **Observabilidade** (enabler) | Generic | Health, métricas Prometheus, traces OpenTelemetry. | Baixa | **Buy** (crates `tracing`, `axum-prometheus`, `opentelemetry`) |
@@ -45,7 +45,7 @@
 | BC | Subdomínio(s) | Cardinalidade | Responsabilidade | Módulo no código |
 |---|---|---|---|---|
 | **BC-01 Catalog** | SD-01 | **1:1** | Modelo de Projeto, Equipe, Membro e Tecnologia; vínculos N:N; regras de status/arquivamento/período; porta de leitura para dashboard de saúde. | `crates/api/src/modules/catalog` |
-| **BC-02 Showcase** | SD-02 | **1:1** | Entradas das 20 ideias com status/release/link/README; referência opcional a um Projeto do Catalog. | `crates/api/src/modules/showcase` |
+| **BC-02 Showcase** | SD-02 | **1:1** | Entradas das 24 ideias (`1..=24`) com status/release/trilha/link/README; trilha pública Modernização Protheus (4 passos + prova viva via ACL ao mock); referência opcional a um Projeto do Catalog. | `crates/api/src/modules/showcase` |
 | **BC-03 Identity** | SD-03 | **1:1** | Usuários, roles, hash de senha, emissão/validação de JWT e política RBAC. | `crates/api/src/modules/identity` |
 | **Enabler — Docs** | SD-04 | n/a (cross-cutting) | Anotações `utoipa` nos DTOs/controllers + endpoint `/docs`. Sem modelo de domínio. | `crates/api` (transversal) |
 | **Enabler — Observability** | SD-05 | n/a (cross-cutting) | Middleware `tower`: `/health`, `/metrics`, tracing OTel. Sem modelo de domínio. | `crates/api` (`telemetry`) |
@@ -61,7 +61,7 @@
 - O **dashboard de saúde** (RF-008) **não** é BC: é um **read model** (CQRS query) que agrega dados do próprio Catalog.
 
 **BC-02 Showcase (Supporting)**
-- Fronteira justificada por: (a) **aggregate root distinto** (`ShowcaseEntry`) com invariantes próprias (nº da ideia único, release, README obrigatório em `Done`); (b) **ritmo de escrita diferente** (seed único de 20 ideias + edições esporádicas) vs CRUD contínuo do Catalog; (c) linguagem distinta: no Catalog "Projeto" é unidade organizacional com saúde; no Showcase "Entrada" é módulo/ideia demonstrável com release e README.
+- Fronteira justificada por: (a) **aggregate root distinto** (`ShowcaseEntry`) com invariantes próprias (nº da ideia único `1..=24`, release, trilha coerente e imutável, README obrigatório em `Done`); (b) **ritmo de escrita diferente** (seed único de 24 entradas + edições esporádicas) vs CRUD contínuo do Catalog; (c) linguagem distinta: no Catalog "Projeto" é unidade organizacional com saúde; no Showcase "Entrada" é módulo/ideia demonstrável com release, trilha e README. A trilha Modernização Protheus (EP-106) é uma capability de vitrine dentro do BC: passos curados (`21..24`) + prova viva via ACL ao `mock-protheus` (DEC-020).
 - Comunica-se com o Catalog apenas por `ProjectRef` (ID) — ver DEC-002.
 
 **BC-03 Identity (Generic)**
@@ -119,7 +119,8 @@
 | Identity (BC-03) | **OHS + Conformist** | Catalog (BC-01), Showcase (BC-02) | Emite JWT com claims padrão (sub, role, exp). Consumidores **conformam** ao formato e usam o guard de borda. Sem tradução. |
 | Identity (BC-03) | **OHS (UserDirectory) / Customer-Supplier** | Catalog (BC-01) | Catalog referencia `OwnerId` (UserId) e valida o dono (RN-002) por porta; Identity é upstream, Catalog pode influenciar consultas de usuário. |
 | Catalog (BC-01) | **OHS (Published Language: ProjectRef)** | Showcase (BC-02) | Showcase guarda `ProjectRef` (ProjectId) quando a ideia vira projeto real. Somente leitura por ID. |
-| Protheus mock | **ACL** | Gateway (R1, futuro) | Tradução explícita do modelo Protheus → modelo do Gateway. **Fora do MVP.** |
+| Protheus mock | **ACL** | Gateway (R1) | Tradução explícita do modelo Protheus → modelo do Gateway. **Fora do MVP.** |
+| Protheus mock | **ACL** | Showcase (EP-106, `protheus-track`) | A trilha executa prova viva (contrato, idempotência e erro fiscal) via `HttpProtheusTrackProofAdapter`; indisponibilidade degrada para `proof.status=Unavailable`. |
 | Protheus mock | **Separate Ways** | BCs do MVP | Nenhuma dependência no MVP; mock fica isolado em `crates/mock-protheus`. |
 | Docs / Observability | (transversal) | Todos os BCs | Enablers, não contextos. Ver DEC-004. |
 
@@ -148,8 +149,11 @@
 
 | Termo | Significado neste contexto | Equivalente técnico |
 |---|---|---|
-| **Entrada de Showcase** | Item de vitrine que representa uma das 20 ideias/módulos | `ShowcaseEntry` (Aggregate Root) |
-| **Ideia** | Número/identificador de uma das 20 ideias do plano mestre | `IdeaNumber` (VO, 1..=20) |
+| **Entrada de Showcase** | Item de vitrine que representa uma das 24 entradas (20 ideias + trilha Protheus) | `ShowcaseEntry` (Aggregate Root) |
+| **Ideia** | Número/identificador de uma das 24 entradas do Showcase | `IdeaNumber` (VO, 1..=24) |
+| **Trilha** | Classificação da entrada: `Portfolio` (1..20) ou `Protheus` (21..24); imutável | `ShowcaseTrack` (VO enum) |
+| **Passo da trilha Protheus** | Problema → método (skills Protheus) → prova; 4 passos curados `21..24` | `ProtheusTrackStep`/`ProtheusTrackCatalog` |
+| **Prova viva** | Snapshot real (contrato, idempotência, erro fiscal) executado no mock | `ProtheusProofSnapshot` (`Available`/`Unavailable`) |
 | **Release** | Onda de entrega a que a ideia pertence | `ReleaseTag` (VO enum: MVP, R1..R4) |
 | **Showcase Status** | Estado de vitrine: Planejado / Em andamento / Concluído | `ShowcaseStatus` (VO enum) |
 | **Link de demonstração** | URL pública de demo/docs do módulo | `DemoLink` (VO) |
@@ -198,3 +202,4 @@
 | DEC-003 | Identity como BC Generic | Seção 3 (BC-03) |
 | DEC-004 | OpenAPI/Observability como enablers | Seções 2 e 4 |
 | DEC-005 | Catalog → Identity por ID + porta de validação | Seção 4 |
+| DEC-020 | Trilha Protheus no Showcase (24/track + prova viva ACL) | Seções 3/4/5.2 |

@@ -1,6 +1,6 @@
 # Plano de complemento do Portfolio Hub (`portfolio-base`)
 
-Data: 2026-12-28. Status: aguardando aprovação para implementação. Nenhum código alterado por este plano.
+Data: 2026-12-28. Status: itens 1 (README + trilha Protheus no Showcase) implementado em `ep-106-protheus-showcase-track`; item 2 (discovery/backlog do precificador) proposto em `ml-pricer-mvp`; itens 3–4 aplicados ao backlog canônico (`EP-106`).
 
 ## Contexto
 
@@ -10,10 +10,10 @@ As 20 ideias já estão na vitrine. O complemento não é adicionar ideias — �
 
 ## Ações propostas
 
-### 1. Trilha "Modernização Protheus" no Showcase
-- Seção/página ligando as ideias 6 (API REST TLPP), 7 (portal do cliente), 12 (modernização strangler) e 13 (integração Protheus × marketplaces) às skills publicadas em `skills-ddd-clean-arch-hex` (`req-protheus-discovery`, `req-protheus-migration-strategy`, `backend-protheus-api-tlpp`, `core-protheus-anticorruption`, `test-protheus-contract`).
-- `mock-protheus` como demonstração viva da fronteira com o ERP (contrato, idempotência, erro fiscal simulado).
-- Critério de pronto: visitante entende problema → método → prova em uma tela.
+### 1. Trilha "Modernização Protheus" no Showcase — ✅ implementado (`ep-106-protheus-showcase-track`)
+- Página pública `/protheus` + `GET /api/protheus-track` ligando as entradas `21..24` do Showcase (API REST TLPP, Portal do cliente, Modernização strangler, Integração Protheus × marketplaces) às skills `req-protheus-discovery`, `req-protheus-migration-strategy`, `backend-protheus-api-tlpp`, `core-protheus-anticorruption`, `test-protheus-contract`.
+- `mock-protheus` como demonstração viva da fronteira com o ERP (contrato, idempotência `201→200`, erro fiscal simulado `422`; `NCM`/`EAN`/`CSOSN` sempre da fonte).
+- Critério de pronto atendido: visitante entende problema → método → prova em uma tela (`/protheus`), com fallback gracioso se o mock estiver indisponível.
 
 ### 2. MVP nº 1: precificador/auditor Mercado Livre (ideias 1+2)
 - Novo módulo no monólito reaproveitando Identity/Catalog: custo do fornecedor, tarifa, frete, "você recebe", margem alvo e relatório de divergências de anúncio.
