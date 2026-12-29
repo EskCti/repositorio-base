@@ -72,6 +72,7 @@ mod tests {
             summary: "summary".into(),
             status: "Done".into(),
             release: "R1".into(),
+            track: "Portfolio".into(),
             demo_link: Some("https://demo.example.com".into()),
             readme_md: "# Why".into(),
             project_ref: None,
@@ -108,6 +109,7 @@ mod tests {
                         summary: "summary".into(),
                         status: "Planned".into(),
                         release: "R1".into(),
+                        track: "Portfolio".into(),
                         demo_link: None,
                         project_ref: None,
                     }],
@@ -154,6 +156,7 @@ mod tests {
     async fn list_success_and_error() {
         let page = ListShowcaseUseCase::new(api(true))
             .execute(ShowcaseFilter {
+                track: Some("Protheus".into()),
                 page: 2,
                 per_page: 10,
                 ..Default::default()
@@ -164,6 +167,7 @@ mod tests {
         assert_eq!(page.per_page, 10);
         assert_eq!(page.items[0].idea_number, 1);
         assert_eq!(page.items[0].status_enum(), ShowcaseStatus::Planned);
+        assert_eq!(page.items[0].track, "Portfolio");
 
         let errors = ListShowcaseUseCase::new(api(false))
             .execute(ShowcaseFilter::default())

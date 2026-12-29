@@ -3,120 +3,168 @@
     "idea_number": 1,
     "title": "API Gateway (JWT/rate limit/cache)",
     "summary": "Gateway de borda em Rust para autenticação, rate limiting e cache de respostas.",
-    "release": "R1"
+    "release": "R1",
+    "track": "Portfolio"
   },
   {
     "idea_number": 2,
     "title": "BFF",
     "summary": "Backend for Frontend agregando contratos sob medida para web e mobile.",
-    "release": "R2"
+    "release": "R2",
+    "track": "Portfolio"
   },
   {
     "idea_number": 3,
     "title": "EDA (Kafka/RabbitMQ)",
     "summary": "Arquitetura orientada a eventos com mensageria assíncrona entre módulos.",
-    "release": "R2"
+    "release": "R2",
+    "track": "Portfolio"
   },
   {
     "idea_number": 4,
     "title": "Sync bidirecional NoSQL",
     "summary": "Sincronização bidirecional entre Postgres e armazenamento NoSQL.",
-    "release": "R3"
+    "release": "R3",
+    "track": "Portfolio"
   },
   {
     "idea_number": 5,
     "title": "gRPC interno",
     "summary": "Comunicação interna tipada via gRPC entre serviços do ecossistema.",
-    "release": "R3"
+    "release": "R3",
+    "track": "Portfolio"
   },
   {
     "idea_number": 6,
     "title": "Leitura inteligente de documentos",
     "summary": "Extração estruturada de dados a partir de documentos corporativos.",
-    "release": "R3"
+    "release": "R3",
+    "track": "Portfolio"
   },
   {
     "idea_number": 7,
     "title": "Chatbot RAG",
     "summary": "Assistente conversacional com recuperação aumentada sobre a base de conhecimento.",
-    "release": "R3"
+    "release": "R3",
+    "track": "Portfolio"
   },
   {
     "idea_number": 8,
     "title": "Relatórios narrativos com IA",
     "summary": "Geração automática de narrativas executivas a partir de métricas e dados.",
-    "release": "R3"
+    "release": "R3",
+    "track": "Portfolio"
   },
   {
     "idea_number": 9,
     "title": "Onboarding/Offboarding",
     "summary": "Fluxo automatizado de provisionamento e desligamento de colaboradores.",
-    "release": "R4"
+    "release": "R4",
+    "track": "Portfolio"
   },
   {
     "idea_number": 10,
     "title": "Análise preditiva",
     "summary": "Modelos preditivos para apoiar decisões de portfólio e capacidade.",
-    "release": "R4"
+    "release": "R4",
+    "track": "Portfolio"
   },
   {
     "idea_number": 11,
     "title": "Processamento massivo CSV/EDI/XML",
     "summary": "Pipeline de ingestão e processamento em lote para arquivos CSV, EDI e XML.",
-    "release": "R1"
+    "release": "R1",
+    "track": "Portfolio"
   },
   {
     "idea_number": 12,
     "title": "Vault/Criptografia LGPD",
     "summary": "Cofre de segredos e criptografia de dados sensíveis com conformidade LGPD.",
-    "release": "R2"
+    "release": "R2",
+    "track": "Portfolio"
   },
   {
     "idea_number": 13,
     "title": "WebAssembly para extensões",
     "summary": "Extensões isoladas em WebAssembly executadas com segurança no backend.",
-    "release": "R3"
+    "release": "R3",
+    "track": "Portfolio"
   },
   {
     "idea_number": 14,
     "title": "Web scraping / cotação",
     "summary": "Coleta automatizada de dados externos e cotações com normalização.",
-    "release": "R3"
+    "release": "R3",
+    "track": "Portfolio"
   },
   {
     "idea_number": 15,
     "title": "Gerador de PDF de alta performance",
     "summary": "Geração de PDFs em larga escala com baixo consumo de memória.",
-    "release": "R1"
+    "release": "R1",
+    "track": "Portfolio"
   },
   {
     "idea_number": 16,
     "title": "CI/CD Protheus",
     "summary": "Pipeline de integração e entrega contínua para customizações Protheus/AdvPL.",
-    "release": "R2"
+    "release": "R2",
+    "track": "Portfolio"
   },
   {
     "idea_number": 17,
     "title": "Suíte de testes de integração",
     "summary": "Suíte padronizada de testes de integração com Postgres e contratos HTTP.",
-    "release": "R2"
+    "release": "R2",
+    "track": "Portfolio"
   },
   {
     "idea_number": 18,
     "title": "Observabilidade OpenTelemetry",
     "summary": "Traces, métricas e logs correlacionados com OpenTelemetry e Prometheus.",
-    "release": "R1"
+    "release": "R1",
+    "track": "Portfolio"
   },
   {
     "idea_number": 19,
     "title": "Feature Flags",
     "summary": "Gestão de feature flags para liberação progressiva e experimentação.",
-    "release": "R1"
+    "release": "R1",
+    "track": "Portfolio"
   },
   {
     "idea_number": 20,
     "title": "Hub de Portfólio (Rust)",
     "summary": "Catálogo de projetos, equipes e tecnologias com vitrine das 20 ideias.",
-    "release": "Mvp"
+    "release": "Mvp",
+    "track": "Portfolio"
+  },
+  {
+    "idea_number": 21,
+    "title": "API REST TLPP",
+    "summary": "Expor operações do Protheus via API REST TLPP com contrato estável e testes de contrato.",
+    "release": "R2",
+    "track": "Protheus"
+  },
+  {
+    "idea_number": 22,
+    "title": "Portal do cliente",
+    "summary": "Portal do cliente sobre o Protheus com ACL e experiência moderna.",
+    "release": "R2",
+    "track": "Protheus"
+  },
+  {
+    "idea_number": 23,
+    "title": "Modernização strangler",
+    "summary": "Migração incremental do legado Protheus/AdvPL com Strangler Fig e ACL.",
+    "release": "R2",
+    "track": "Protheus"
+  },
+  {
+    "idea_number": 24,
+    "title": "Integração Protheus × marketplaces",
+    "summary": "Integração de pedidos e catálogo entre Protheus e marketplaces via ACL idempotente.",
+    "release": "R2",
+    "track": "Protheus"
   }
 ]

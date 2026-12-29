@@ -14,6 +14,7 @@ use crate::modules::showcase::domain::ports::{
 };
 use crate::modules::showcase::domain::{
     IdeaNumber, IdeaSummary, IdeaTitle, ReleaseTag, ShowcaseEntry, ShowcaseEntryId, ShowcaseStatus,
+    ShowcaseTrack,
 };
 
 /// Repositório fake em memória de `ShowcaseEntry`.
@@ -189,6 +190,7 @@ impl ShowcaseReadRepository for FakeShowcaseReadRepository {
             .iter()
             .filter(|card| filter.release.is_none_or(|release| card.release == release))
             .filter(|card| filter.status.is_none_or(|status| card.status == status))
+            .filter(|card| filter.track.is_none_or(|track| card.track == track))
             .cloned()
             .collect();
         let total = all.len() as i64;
@@ -225,10 +227,14 @@ fn release_for(idea: u8) -> ReleaseTag {
     match idea {
         20 => ReleaseTag::Mvp,
         1..=5 => ReleaseTag::R1,
-        6..=10 => ReleaseTag::R2,
+        6..=10 | 21..=24 => ReleaseTag::R2,
         11..=16 => ReleaseTag::R3,
         _ => ReleaseTag::R4,
     }
+}
+
+fn track_for(idea: u8) -> ShowcaseTrack {
+    ShowcaseTrack::for_idea_number(IdeaNumber::try_new(idea).expect("valid idea number"))
 }
 
 /// Entrada de exemplo no estado `Planned`.
@@ -239,7 +245,9 @@ pub fn sample_entry(idea: u8) -> ShowcaseEntry {
         IdeaTitle::try_new(&format!("Idea {idea}")).expect("valid title"),
         IdeaSummary::try_new(&format!("summary {idea}")).expect("valid summary"),
         release_for(idea),
+        track_for(idea),
     )
+    .expect("coherent showcase entry")
 }
 
 /// Card de exemplo.
@@ -251,6 +259,7 @@ pub fn sample_card(idea: u8) -> ShowcaseCard {
         summary: format!("summary {idea}"),
         status: ShowcaseStatus::Planned,
         release: release_for(idea),
+        track: track_for(idea),
         demo_link: None,
         project_ref: None,
     }
@@ -265,6 +274,7 @@ pub fn sample_detail(idea: u8) -> ShowcaseDetail {
         summary: format!("summary {idea}"),
         status: ShowcaseStatus::InProgress,
         release: release_for(idea),
+        track: track_for(idea),
         demo_link: Some("https://demo.example.com".into()),
         readme_md: "# Why this architecture".into(),
         project_ref: None,
@@ -313,10 +323,12 @@ mod tests {
         let filter = ShowcaseFilter {
             release: Some(ReleaseTag::R1),
             status: None,
+            track: Some(ShowcaseTrack::Portfolio),
         };
         let page = repository.list(&filter, 1, 10).await.unwrap();
         assert_eq!(page.total, 1);
         assert_eq!(page.items[0].release, ReleaseTag::R1);
+        assert_eq!(page.items[0].track, ShowcaseTrack::Portfolio);
         assert_eq!(repository.last_filter(), Some(filter));
 
         let detail = sample_detail(7);

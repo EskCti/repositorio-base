@@ -114,6 +114,7 @@ mod server {
 pub async fn list_showcase_server(
     release: Option<String>,
     status: Option<String>,
+    track: Option<String>,
     page: u32,
     per_page: u32,
 ) -> Result<ApiResponse<ShowcasePage>, ServerFnError> {
@@ -121,7 +122,7 @@ pub async fn list_showcase_server(
         ("page".into(), page.to_string()),
         ("per_page".into(), per_page.to_string()),
     ];
-    for (key, value) in [("release", release), ("status", status)] {
+    for (key, value) in [("release", release), ("status", status), ("track", track)] {
         if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
             params.push((key.into(), value));
         }
@@ -179,10 +180,16 @@ impl HttpShowcaseApi {
 #[async_trait]
 impl IShowcaseApi for HttpShowcaseApi {
     async fn list(&self, filter: ShowcaseFilter) -> DomainResult<ShowcasePage> {
-        list_showcase_server(filter.release, filter.status, filter.page, filter.per_page)
-            .await
-            .map_err(transport_error)
-            .and_then(into_result)
+        list_showcase_server(
+            filter.release,
+            filter.status,
+            filter.track,
+            filter.page,
+            filter.per_page,
+        )
+        .await
+        .map_err(transport_error)
+        .and_then(into_result)
     }
 
     async fn get_entry(&self, idea: u32) -> DomainResult<ShowcaseDetail> {

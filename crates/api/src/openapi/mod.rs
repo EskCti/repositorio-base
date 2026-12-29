@@ -74,6 +74,7 @@ impl Modify for SecurityAddon {
         crate::modules::showcase::interfaces::http::handlers::list_showcase,
         crate::modules::showcase::interfaces::http::handlers::get_showcase_entry,
         crate::modules::showcase::interfaces::http::handlers::update_showcase_entry,
+        crate::modules::showcase::interfaces::http::handlers::get_protheus_track,
         crate::modules::gateway::interfaces::http::handlers::get_protheus_orders,
         crate::modules::gateway::interfaces::http::handlers::get_protheus_customers,
         crate::modules::bulk::interfaces::http::handlers::create_bulk_job,
@@ -127,6 +128,12 @@ impl Modify for SecurityAddon {
         crate::modules::showcase::application::dto::ShowcaseCardDTO,
         crate::modules::showcase::application::dto::ShowcasePageOutDTO,
         crate::modules::showcase::application::dto::ListShowcaseParams,
+        crate::modules::showcase::application::protheus_track::ProtheusTrackOutDTO,
+        crate::modules::showcase::application::protheus_track::ProtheusTrackStepOutDTO,
+        crate::modules::showcase::application::protheus_track::ProtheusProofOutDTO,
+        crate::modules::showcase::application::protheus_track::ProtheusProofContractOutDTO,
+        crate::modules::showcase::application::protheus_track::ProtheusProofIdempotencyOutDTO,
+        crate::modules::showcase::application::protheus_track::ProtheusProofFiscalErrorOutDTO,
         crate::modules::gateway::application::dto::OrderItemOutDTO,
         crate::modules::gateway::application::dto::OrderOutDTO,
         crate::modules::gateway::application::dto::OrdersPageOutDTO,
@@ -240,6 +247,7 @@ mod tests {
             "/api/health-dashboard",
             "/api/showcase",
             "/api/showcase/{idea}",
+            "/api/protheus-track",
             "/api/bulk/jobs",
             "/api/bulk/jobs/{id}",
             "/api/bulk/jobs/{id}/errors",
@@ -352,9 +360,32 @@ mod tests {
         let json = serde_json::to_value(ApiDoc::openapi()).expect("serialize openapi");
         assert!(json["paths"]["/api/showcase"]["get"].is_object());
         assert!(json["paths"]["/api/auth/register"]["post"].is_object());
+        assert!(json["paths"]["/api/protheus-track"]["get"].is_object());
+        assert!(json["paths"]["/api/protheus-track"]["get"]
+            .get("security")
+            .is_none());
         assert!(json["components"]["schemas"]["ShowcaseEntryOutDTO"].is_object());
         assert!(json["components"]["schemas"]["UserOutDTO"].is_object());
         assert!(json["components"]["schemas"]["ProjectOutDTO"].is_object());
+        for schema in [
+            "ProtheusTrackOutDTO",
+            "ProtheusTrackStepOutDTO",
+            "ProtheusProofOutDTO",
+            "ProtheusProofContractOutDTO",
+            "ProtheusProofIdempotencyOutDTO",
+            "ProtheusProofFiscalErrorOutDTO",
+        ] {
+            assert!(
+                json["components"]["schemas"][schema].is_object(),
+                "missing schema {schema}"
+            );
+        }
+        let showcase_schema = &json["components"]["schemas"]["ShowcaseEntryOutDTO"];
+        assert!(showcase_schema["properties"]["track"].is_object());
+        let params = json["paths"]["/api/showcase"]["get"]["parameters"]
+            .as_array()
+            .expect("showcase params");
+        assert!(params.iter().any(|param| param["name"] == "track"));
     }
     async fn response_body(response: Response) -> (StatusCode, String) {
         let status = response.status();

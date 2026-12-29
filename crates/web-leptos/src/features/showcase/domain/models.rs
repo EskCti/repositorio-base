@@ -102,6 +102,50 @@ impl ShowcaseStatus {
     }
 }
 
+/// Trilha da entrada do Showcase. Espelha o backend.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShowcaseTrack {
+    #[default]
+    Portfolio,
+    Protheus,
+}
+
+impl ShowcaseTrack {
+    pub fn parse(raw: &str) -> Self {
+        match raw
+            .trim()
+            .to_ascii_lowercase()
+            .replace(['_', '-', ' '], "")
+            .as_str()
+        {
+            "protheus" => Self::Protheus,
+            _ => Self::Portfolio,
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Portfolio => "Portfolio",
+            Self::Protheus => "Protheus",
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Portfolio => "Portfólio",
+            Self::Protheus => "Trilha Protheus",
+        }
+    }
+
+    pub fn all() -> [ShowcaseTrack; 2] {
+        [Self::Portfolio, Self::Protheus]
+    }
+}
+
+fn default_track() -> String {
+    ShowcaseTrack::Portfolio.as_str().to_string()
+}
+
 /// Card da galeria (`GET /api/showcase`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShowcaseCard {
@@ -112,6 +156,8 @@ pub struct ShowcaseCard {
     pub summary: String,
     pub status: String,
     pub release: String,
+    #[serde(default = "default_track")]
+    pub track: String,
     #[serde(default)]
     pub demo_link: Option<String>,
     #[serde(default)]
@@ -125,6 +171,10 @@ impl ShowcaseCard {
 
     pub fn release_enum(&self) -> ReleaseTag {
         ReleaseTag::parse(&self.release)
+    }
+
+    pub fn track_enum(&self) -> ShowcaseTrack {
+        ShowcaseTrack::parse(&self.track)
     }
 }
 
@@ -147,6 +197,8 @@ pub struct ShowcaseDetail {
     pub summary: String,
     pub status: String,
     pub release: String,
+    #[serde(default = "default_track")]
+    pub track: String,
     #[serde(default)]
     pub demo_link: Option<String>,
     #[serde(default)]
@@ -162,6 +214,10 @@ impl ShowcaseDetail {
 
     pub fn release_enum(&self) -> ReleaseTag {
         ReleaseTag::parse(&self.release)
+    }
+
+    pub fn track_enum(&self) -> ShowcaseTrack {
+        ShowcaseTrack::parse(&self.track)
     }
 }
 
@@ -191,13 +247,15 @@ mod tests {
     #[test]
     fn deserializes_page_and_detail() {
         let page: ShowcasePage = serde_json::from_str(
-            r#"{"items":[{"id":"e1","idea_number":1,"title":"Gateway","summary":"s","status":"InProgress","release":"R1","demo_link":"https://x.dev","project_ref":null}],"page":1,"per_page":20,"total":1}"#,
+            r#"{"items":[{"id":"e1","idea_number":1,"title":"Gateway","summary":"s","status":"InProgress","release":"R1","demo_link":"https://x.dev","project_ref":null},{"id":"e2","idea_number":21,"title":"API REST TLPP","summary":"s","status":"Planned","release":"R2","track":"Protheus","project_ref":null}],"page":1,"per_page":20,"total":2}"#,
         )
         .unwrap();
-        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items.len(), 2);
         assert_eq!(page.items[0].status_enum(), ShowcaseStatus::InProgress);
         assert_eq!(page.items[0].release_enum(), ReleaseTag::R1);
+        assert_eq!(page.items[0].track_enum(), ShowcaseTrack::Portfolio);
         assert_eq!(page.items[0].demo_link.as_deref(), Some("https://x.dev"));
+        assert_eq!(page.items[1].track_enum(), ShowcaseTrack::Protheus);
 
         let detail: ShowcaseDetail = serde_json::from_str(
             r##"{"id":"e1","idea_number":20,"title":"Hub","summary":"s","status":"Done","release":"Mvp","demo_link":"https://x.dev","readme_md":"# Why","project_ref":null}"##,
@@ -207,5 +265,23 @@ mod tests {
         assert_eq!(detail.readme_md, "# Why");
         assert_eq!(detail.status_enum(), ShowcaseStatus::Done);
         assert_eq!(detail.release_enum(), ReleaseTag::Mvp);
+        assert_eq!(detail.track_enum(), ShowcaseTrack::Portfolio);
+
+        let track_detail: ShowcaseDetail = serde_json::from_str(
+            r##"{"id":"e2","idea_number":24,"title":"Marketplaces","summary":"s","status":"Planned","release":"R2","track":"Protheus","readme_md":""}"##,
+        )
+        .unwrap();
+        assert_eq!(track_detail.track_enum(), ShowcaseTrack::Protheus);
+    }
+
+    #[test]
+    fn track_parse_labels_and_all() {
+        assert_eq!(ShowcaseTrack::parse("protheus"), ShowcaseTrack::Protheus);
+        assert_eq!(ShowcaseTrack::parse(" PROTHEUS "), ShowcaseTrack::Protheus);
+        assert_eq!(ShowcaseTrack::parse("portfolio"), ShowcaseTrack::Portfolio);
+        assert_eq!(ShowcaseTrack::parse("unknown"), ShowcaseTrack::Portfolio);
+        assert_eq!(ShowcaseTrack::Portfolio.as_str(), "Portfolio");
+        assert_eq!(ShowcaseTrack::Protheus.label(), "Trilha Protheus");
+        assert_eq!(ShowcaseTrack::all().len(), 2);
     }
 }

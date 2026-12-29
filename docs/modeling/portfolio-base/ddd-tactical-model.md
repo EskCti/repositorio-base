@@ -169,14 +169,15 @@ Sumário:
 
 ## BC-02 Showcase (Supporting)
 
-> Subdomínio SD-02 · Módulo `crates/api/src/modules/showcase` · Aggregate root: `ShowcaseEntry`.
+> Subdomínio SD-02 · Módulo `crates/api/src/modules/showcase` · Aggregate root: `ShowcaseEntry` · Capability de trilha (EP-106): `ProtheusTrackCatalog` + `ProtheusTrackProofPort`.
 
 ### 2.1 Value Objects
 
 | VO | Campos | Validação / Normalização | Invariante |
 |---|---|---|---|
 | `ShowcaseEntryId` | UUID | wrapper | — |
-| `IdeaNumber` | `u8` | 1..=20 | único por dataset |
+| `IdeaNumber` | `u8` | 1..=24 (20 ideias + trilha Protheus) | único por dataset |
+| `ShowcaseTrack` | enum `Portfolio \| Protheus` | parse leniente; default `Portfolio` | coerente com `idea_number` (`1..=20`/`21..=24`); imutável |
 | `IdeaTitle` | `String` | trim; 2..=120 | — |
 | `IdeaSummary` | `String` | trim; máx. 500 `[suposição]` | — |
 | `ReleaseTag` | enum `Mvp \| R1 \| R2 \| R3 \| R4` | valor do enum | — |
@@ -184,22 +185,30 @@ Sumário:
 | `DemoLink` | `Url` (opcional) | URL válida http(s) | — |
 | `ReadmeMarkdown` | `String` | não vazio quando `Done` | RN (Sup-01) |
 | `ProjectRef` | `Option<ProjectId>` | ID existente no Catalog (valida por porta) | vínculo válido |
+| `TrackTitle`/`TrackProblem`/`TrackMethodSkill`/`TrackProof` | `String` | trim; não vazio; máx. 120/1000/120/1000 | conteúdo curado da trilha (EP-106) |
 
 ### 2.2 Entities / Aggregate
 
 #### Aggregate `ShowcaseEntry` [root]
-- **Campos:** id, idea_number, title, summary, status, release, demo_link (opt), readme_md, project_ref (opt).
+- **Campos:** id, idea_number, title, summary, status, release, track, demo_link (opt), readme_md, project_ref (opt).
 - **Invariantes:**
-  1. `idea_number` único (garantido por índice único no repositório + checagem).
-  2. **Sup-01** `[suposição]` — `status == Done` ⇒ `readme_md` não vazio (e, se exigido pelo dono, `demo_link` presente).
-  3. `project_ref`, quando presente, deve referenciar um `Project` existente (validado via `UserDirectory`-like porta do Catalog / `ProjectLookupPort`).
-- **Comportamentos:** `create`, `update_content`, `change_status(to)`, `link_project(project_id)`, `unlink_project`, `publish()` (→ `Done`, valida Sup-01).
+  1. `idea_number` único (garantido por índice único no repositório + checagem) no intervalo `1..=24`.
+  2. `track` coerente (`Portfolio` ⇔ `1..=20`, `Protheus` ⇔ `21..=24`) e imutável após criação/seed.
+  3. **DEC-014** — `status == Done` ⇒ `readme_md` não vazio e `demo_link` presente.
+  4. `project_ref`, quando presente, deve referenciar um `Project` existente (validado via `ProjectLookupPort`).
+- **Comportamentos:** `create(..., track)`, `update_content`, `change_status(to)`, `link_project(project_id)`, `unlink_project`, `publish()` (→ `Done`, valida DEC-014).
+
+#### Aggregate/Read model `ProtheusTrack` (EP-106)
+- **`ProtheusTrackStep`** [curado] — `idea_number` (21..=24), `title`, `problem`, `method` (skills Protheus), `proof`; `ProtheusTrackCatalog` exige exatamente 4 passos únicos e ordenados `21..24`.
+- **`ProtheusProofSnapshot`** — `ProtheusProofStatus` (`Available`/`Unavailable`), `ProtheusProofContract` (status/contagem de pedidos/clientes + amostra), `ProtheusProofIdempotency` (`201→200`, mesmo recurso), `ProtheusProofFiscalError` (`422` + erros) e `errors`; `Unavailable` nunca é 5xx.
+- **`GetProtheusTrackQuery`** — compõe o catálogo embutido (`seed/protheus_track.json`) + entradas `21..24` do Showcase (título/status, fallback para o título do catálogo) + prova viva via porta; expõe `steps` e `proof`.
 
 ### 2.3 Domain Services
 
 | Serviço | Responsabilidade |
 |---|---|
-| `ShowcaseSeedPolicy` | Valida o dataset de seed (20 ideias, nº único 1..20, releases válidas) antes de popular `[opcional]` |
+| `ShowcaseSeedPolicy` | Valida o dataset de seed (24 entradas, nº único 1..24, releases e trilhas válidas/coerentes) antes de popular `[opcional]` |
+| `ProtheusTrackCatalog` | Valida o dataset curado da trilha (4 passos `21..24` ordenados, método não vazio) |
 
 ### 2.4 Domain Events
 
@@ -214,8 +223,9 @@ Sumário:
 | Porta | Tipo | Operações |
 |---|---|---|
 | `ShowcaseEntryRepository` | escrita | `save`, `find_by_id`, `find_by_idea_number`, `delete`, `bulk_upsert_seed` |
-| `ShowcaseQuery` | CQRS leitura | `list(page) -> Page<ShowcaseCard>`, `find_detail(idea_number)`, `list_by_release(release)` |
+| `ShowcaseQuery` | CQRS leitura | `list(filter release/status/track, page) -> Page<ShowcaseCard>`, `find_detail(idea_number)` (1..=24) |
 | `ProjectLookupPort` | porta para Catalog | `project_exists(id) -> bool` (valida `ProjectRef`) |
+| `ProtheusTrackProofPort` | porta ACL (mock Protheus) | `fetch_proof() -> DomainResult<ProtheusProofSnapshot>` (contrato/idempotência/erro fiscal; `Unavailable` em falha) |
 
 ### 2.6 Superfícies de entrega
 
@@ -227,20 +237,22 @@ Sumário:
 
 | Tela / rota | Persona | Ação principal | Endpoints API | Formulário? |
 |---|---|---|---|---|
-| `/showcase` | recrutador/CTO/cliente (público) | galeria das 20 ideias por release/status | `GET /api/showcase` | Não |
-| `/showcase/{idea}` | público | detalhe + README "Por que esta arquitetura?" + link | `GET /api/showcase/{idea}` | Não |
-| `/showcase/{idea}/edit` | equipe/admin | editar status/link/README | `PUT /api/showcase/{idea}` | Sim |
+| `/showcase` | recrutador/CTO/cliente (público) | galeria das 24 entradas por release/status/trilha | `GET /api/showcase` (`track` opcional) | Não |
+| `/showcase/{idea}` | público | detalhe + README "Por que esta arquitetura?" + trilha + link | `GET /api/showcase/{idea}` (1..=24) | Não |
+| `/showcase/{idea}/edit` | equipe/admin | editar status/link/README (trilha imutável) | `PUT /api/showcase/{idea}` | Sim |
+| `/protheus` | público | trilha Modernização Protheus: 4 passos problema → método → prova + prova viva | `GET /api/protheus-track` | Não |
 
 **Navegação e shell**
-- Item de menu "Showcase" (público). Rota de leitura **sem** exigir login; edição exige sessão (`member`/`admin`).
-- Filtro por release (MVP, R1..R4) e por status (Planejado/Em andamento/Concluído).
+- Itens de menu "Showcase" e "Trilha Protheus" (públicos). Rota de leitura **sem** exigir login; edição exige sessão (`member`/`admin`).
+- Filtro por release (MVP, R1..R4), status (Planejado/Em andamento/Concluído) e trilha (`Portfolio`/`Protheus`).
 
 **Entidades de apresentação (cliente)**
 | Entidade UI | Campos | Origem |
 |---|---|---|
-| `ShowcaseCard` | ideaNumber, title, status, release, demoLink | `GET /api/showcase` |
-| `ShowcaseDetail` | card + summary + readmeMd + projectRef | `GET /api/showcase/{idea}` |
+| `ShowcaseCard` | ideaNumber, title, status, release, track, demoLink | `GET /api/showcase` |
+| `ShowcaseDetail` | card + summary + readmeMd + track + projectRef | `GET /api/showcase/{idea}` |
 | `ShowcaseForm` | status, demoLink, readmeMd | `GET/PUT /api/showcase/{idea}` |
+| `ProtheusTrack` | steps (ideaNumber, title, problem, method, proof, showcasePath/status), proof (status/contract/idempotency/fiscalError/errors) | `GET /api/protheus-track` |
 
 **Use cases de apresentação**
 | Use case UI | Repository (HTTP) |
@@ -248,15 +260,16 @@ Sumário:
 | `ListShowcaseUseCase` | `IShowcaseApi` |
 | `GetShowcaseEntryUseCase` | `IShowcaseApi` |
 | `UpdateShowcaseEntryUseCase` | `IShowcaseApi` |
+| `GetProtheusTrackUseCase` | `IProtheusTrackApi` |
 
 ### 2.8 Apresentação — Mobile (Dioxus — fase posterior)
 
 | Tela | Persona | Ação principal | Endpoints API | Formulário? |
 |---|---|---|---|---|
-| `ShowcaseGalleryScreen` | público | galeria | `GET /api/showcase` | Não |
-| `ShowcaseDetailScreen` | público | detalhe + README | `GET /api/showcase/{idea}` | Não |
+| `ShowcaseGalleryScreen` | público | galeria (24 entradas paginadas) | `GET /api/showcase` | Não |
+| `ShowcaseDetailScreen` | público | detalhe + README + trilha (`1..=24`) | `GET /api/showcase/{idea}` | Não |
 
-**Navegação:** aba "Showcase"; deep link `portfolio://showcase/{idea}` `[suposição]`. **Use cases UI:** `ListShowcaseUseCase`, `GetShowcaseEntryUseCase`.
+**Navegação:** aba "Showcase"; deep link `portfolio://showcase/{idea}` `[suposição]`. **Use cases UI:** `ListShowcaseUseCase`, `GetShowcaseEntryUseCase`. A trilha não tem tela dedicada no mobile no MVP (apenas as entradas `21..24` no Showcase).
 
 ---
 

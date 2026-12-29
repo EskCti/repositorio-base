@@ -76,7 +76,7 @@ portfolio-base/                     (workspace Cargo)
 |---|---|---|---|
 | shared-kernel | `crates/shared-kernel` | `config-shared-core-rs` | `DomainResult`, `Entity`, `VO`, `UseCase` (não redefinir `Result`) |
 | **BC-01 Catalog** | `crates/api/src/modules/catalog` | `config-new-module-rs` | Core; skills `core-*-rs` + `backend-data-rs`/`backend-controller-rs` |
-| **BC-02 Showcase** | `crates/api/src/modules/showcase` | `config-new-module-rs` | Supporting; reutiliza `core-*-rs` |
+| **BC-02 Showcase** | `crates/api/src/modules/showcase` | `config-new-module-rs` | Supporting; reutiliza `core-*-rs`; inclui a capability `protheus-track` (EP-106, DEC-020) |
 | **BC-03 Identity** | `crates/api/src/modules/identity` | `config-new-module-rs` | **Sem `config-auth-rs`** → `core-*-rs` + `backend-controller-rs` |
 | OpenAPI enabler | `crates/api` (`openapi`) | `api-docs-rs` | transversal |
 | Observability enabler | `crates/api` (`telemetry`) | `config-cicd-rs` + middleware | transversal |
@@ -272,6 +272,15 @@ portfolio-base/                     (workspace Cargo)
 - **Participantes/Aprovadores:** dono.
 - **Impactos:** dois vínculos distintos concorrentes podem perder um (janela rara); documentado como trade-off conhecido.
 - **Ações decorrentes:** reavaliar `version`/lock por projeto se surgirem perdas observadas.
+
+### DEC-020 — Trilha Modernização Protheus no Showcase (EP-106)
+- **ID:** DEC-020 · **Data:** 2026-12-29 · **Tema:** Vitrine/contexto Showcase + ACL mock Protheus
+- **Contexto:** plano de complemento propõe a trilha "Modernização Protheus" ligando ideias ↔ skills Protheus ↔ prova real; as 20 ideias existentes usam `idea_number` `1..=20` e o `mock-protheus` só tinha GETs estáticos.
+- **Decisão:** (a) manter a trilha como capability `protheus-track` **dentro do BC-02 Showcase** (não criar novo BC), com 4 novas entradas `21..24` e `ShowcaseTrack` (`Portfolio`/`Protheus`) imutável, `IdeaNumber` `1..=24`, seed de 24 entradas e migration aditiva `0009_showcase_protheus_track.sql`; (b) catálogo curado `seed/protheus_track.json` (problema/método/prova) composto com as entradas `21..24`; (c) prova viva sem cache via `ProtheusTrackProofPort` + `HttpProtheusTrackProofAdapter` (ACL HTTP ao mock, reutilizando `MOCK_PROTHEUS_URL` de `GatewaySettings`, timeout de 3s, `traceparent`), com `proof.status=Available|Unavailable` e HTTP 200 mesmo com mock fora; (d) mock ganha `POST /mock/protheus/pedidos` idempotente por `Idempotency-Key` (estado em memória) e `POST /mock/protheus/fiscal/validar` (`NCM`/`EAN`/`CSOSN` sempre da fonte, `422` em ausência/invalidade); (e) web `/protheus` público e filtro de trilha no Showcase; mobile ajustado para `1..=24` + `track` no detalhe.
+- **Motivação:** entregar o critério de pronto "visitante entende problema → método → prova em uma tela" sem criar mais um BC nem acoplar domínio ao ERP; a trilha reutiliza o aggregate/read model do Showcase e isola a dependência externa na porta/ACL.
+- **Participantes/Aprovadores:** dono do portfólio.
+- **Impactos:** `idea_number` passa a `1..=24` (rollback operacional exige remover `21..24` antes de voltar o código anterior); `track` é aditivo e imutável; a rota pública `/api/protheus-track` executa 5 chamadas ao mock por acesso (aceito na vitrine local); mobile passa a aceitar `21..24`.
+- **Ações decorrentes:** manter `seed/protheus_track.json` versionado; se um dia houver API real do Protheus, trocar o adapter sem alterar a porta/Showcase; monitorar via span `protheus_track_proof` e métricas por rota.
 
 ---
 

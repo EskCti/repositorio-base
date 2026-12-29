@@ -7,12 +7,13 @@ use shared_kernel::{DomainErrors, DomainResult};
 use crate::modules::showcase::domain::ports::{
     Page, ShowcaseCard, ShowcaseDetail, ShowcaseFilter, ShowcaseReadRepository,
 };
-use crate::modules::showcase::domain::{IdeaNumber, ReleaseTag, ShowcaseStatus};
+use crate::modules::showcase::domain::{IdeaNumber, ReleaseTag, ShowcaseStatus, ShowcaseTrack};
 
 /// Predicado único de filtro compartilhado por COUNT e SELECT (evita drift).
 const SHOWCASE_FILTER_WHERE: &str = r#"
     ($1::text IS NULL OR e.release = $1)
     AND ($2::text IS NULL OR e.status = $2)
+    AND ($3::text IS NULL OR e.track = $3)
 "#;
 
 /// Adapter sqlx de leitura pública do Showcase (galeria + detalhe).
@@ -35,6 +36,7 @@ struct ShowcaseCardRow {
     summary: String,
     status: String,
     release: String,
+    track: String,
     demo_link: Option<String>,
     project_ref: Option<Uuid>,
 }
@@ -48,6 +50,7 @@ impl ShowcaseCardRow {
             summary: self.summary.clone(),
             status: ShowcaseStatus::parse(&self.status)?,
             release: ReleaseTag::parse(&self.release)?,
+            track: ShowcaseTrack::parse(&self.track)?,
             demo_link: self.demo_link.clone(),
             project_ref: self.project_ref,
         })
@@ -62,6 +65,7 @@ struct ShowcaseDetailRow {
     summary: String,
     status: String,
     release: String,
+    track: String,
     demo_link: Option<String>,
     readme_md: String,
     project_ref: Option<Uuid>,
@@ -76,6 +80,7 @@ impl ShowcaseDetailRow {
             summary: self.summary.clone(),
             status: ShowcaseStatus::parse(&self.status)?,
             release: ReleaseTag::parse(&self.release)?,
+            track: ShowcaseTrack::parse(&self.track)?,
             demo_link: self.demo_link.clone(),
             readme_md: self.readme_md.clone(),
             project_ref: self.project_ref,
@@ -98,12 +103,14 @@ impl ShowcaseReadRepository for ShowcaseReadSqlxRepository {
     ) -> DomainResult<Page<ShowcaseCard>> {
         let release = filter.release.map(|release| release.as_str().to_string());
         let status = filter.status.map(|status| status.as_str().to_string());
+        let track = filter.track.map(|track| track.as_str().to_string());
 
         let count_sql =
             format!("SELECT COUNT(*) FROM showcase_entries e WHERE {SHOWCASE_FILTER_WHERE}");
         let total: i64 = sqlx::query_scalar(&count_sql)
             .bind(&release)
             .bind(&status)
+            .bind(&track)
             .fetch_one(&self.pool)
             .await
             .map_err(db_error)?;
@@ -114,16 +121,17 @@ impl ShowcaseReadRepository for ShowcaseReadSqlxRepository {
         let list_sql = format!(
             r#"
             SELECT e.id, e.idea_number, e.title, e.summary, e.status, e.release,
-                   e.demo_link, e.project_ref
+                   e.track, e.demo_link, e.project_ref
             FROM showcase_entries e
             WHERE {SHOWCASE_FILTER_WHERE}
             ORDER BY e.idea_number
-            LIMIT $3 OFFSET $4
+            LIMIT $4 OFFSET $5
             "#
         );
         let rows = sqlx::query_as::<_, ShowcaseCardRow>(&list_sql)
             .bind(&release)
             .bind(&status)
+            .bind(&track)
             .bind(limit)
             .bind(offset)
             .fetch_all(&self.pool)
@@ -145,7 +153,7 @@ impl ShowcaseReadRepository for ShowcaseReadSqlxRepository {
         let row = sqlx::query_as::<_, ShowcaseDetailRow>(
             r#"
             SELECT e.id, e.idea_number, e.title, e.summary, e.status, e.release,
-                   e.demo_link, e.readme_md, e.project_ref
+                   e.track, e.demo_link, e.readme_md, e.project_ref
             FROM showcase_entries e
             WHERE e.idea_number = $1
             "#,
@@ -172,28 +180,35 @@ mod tests {
             summary: "summary".into(),
             status: "Planned".into(),
             release: "R2".into(),
+            track: "Portfolio".into(),
             demo_link: Some("https://demo.example.com".into()),
             project_ref: Some(Uuid::new_v4()),
         };
         let card = row.to_card().unwrap();
         assert_eq!(card.idea_number.as_u8(), 2);
         assert_eq!(card.release, ReleaseTag::R2);
+        assert_eq!(card.track, ShowcaseTrack::Portfolio);
         assert!(card.demo_link.is_some());
         assert!(card.project_ref.is_some());
     }
 
     #[test]
-    fn card_row_rejects_invalid_values() {
+    fn card_row_maps_protheus_and_rejects_invalid_values() {
         let mut row = ShowcaseCardRow {
             id: Uuid::new_v4(),
-            idea_number: 2,
-            title: "BFF".into(),
+            idea_number: 21,
+            title: "API REST TLPP".into(),
             summary: String::new(),
             status: "Planned".into(),
             release: "R2".into(),
+            track: "Protheus".into(),
             demo_link: None,
             project_ref: None,
         };
+        let card = row.to_card().unwrap();
+        assert_eq!(card.idea_number.as_u8(), 21);
+        assert_eq!(card.track, ShowcaseTrack::Protheus);
+
         row.status = "Unknown".into();
         assert!(row.to_card().is_err());
 
@@ -202,6 +217,10 @@ mod tests {
         assert!(row.to_card().is_err());
 
         row.release = "R2".into();
+        row.track = "Unknown".into();
+        assert!(row.to_card().is_err());
+
+        row.track = "Portfolio".into();
         row.idea_number = 99;
         assert!(row.to_card().is_err());
     }
@@ -215,6 +234,7 @@ mod tests {
             summary: "summary".into(),
             status: "Done".into(),
             release: "Mvp".into(),
+            track: "Portfolio".into(),
             demo_link: Some("https://demo.example.com".into()),
             readme_md: "# Why".into(),
             project_ref: None,
@@ -223,6 +243,7 @@ mod tests {
         assert_eq!(detail.idea_number.as_u8(), 20);
         assert_eq!(detail.readme_md, "# Why");
         assert_eq!(detail.status, ShowcaseStatus::Done);
+        assert_eq!(detail.track, ShowcaseTrack::Portfolio);
     }
 
     #[test]
@@ -234,6 +255,7 @@ mod tests {
             summary: String::new(),
             status: "Done".into(),
             release: "Mvp".into(),
+            track: "Portfolio".into(),
             demo_link: None,
             readme_md: "# Why".into(),
             project_ref: None,
@@ -242,6 +264,9 @@ mod tests {
         assert!(row.to_detail().is_err());
         row.status = "Planned".into();
         row.release = "invalid".into();
+        assert!(row.to_detail().is_err());
+        row.release = "Mvp".into();
+        row.track = "invalid".into();
         assert!(row.to_detail().is_err());
     }
 }

@@ -28,6 +28,7 @@
 ### Release 2 — R1 (fora do MVP — Won't)
 - **EP-100 [TECH/funcional]**: Mobile Dioxus (Login, Perfil, Projects, Showcase) — ✅ implementado (ver §EP-100).
 - **Módulos de vitrine R1**: Gateway, Bulk Process, Feature Flags, PDF, Observability avançada.
+- **EP-106 [Showcase/complemento]**: Trilha Modernização Protheus no Showcase (24 entradas + `/protheus` + prova viva idempotente/fiscal no mock) — ✅ implementado (ver §EP-106; plano em `docs/planning/plano-complemento-portfolio-hub.md`).
 
 > Total MVP: 21 + 103 = **124 story points**.
 
@@ -765,6 +766,17 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 ---
 ---
 
+## EP-106 [Showcase/complemento]: Trilha Modernização Protheus no Showcase
+
+**Descrição**: complemento do plano (`docs/planning/plano-complemento-portfolio-hub.md`) — trilha pública "Modernização Protheus" no Showcase ligando problema → método (skills Protheus) → prova viva no `mock-protheus`, com 4 novas entradas (`21..24`) sem alterar as 20 ideias originais.
+**BC/SD**: BC-02 Showcase (capability `protheus-track` + evolução de 24/track) + `mock-protheus`
+**Dependências**: EP-000, EP-001, EP-002, EP-003, EP-004, EP-101
+**Release**: complemento (R1)
+**OpenSpec**: `ep-106-protheus-showcase-track`
+**Status (2026-12-29)**: ✅ **Implementado (backend + mock + web + mobile)** — `Showcase` com `IdeaNumber` `1..=24`, `ShowcaseTrack` (`Portfolio`/`Protheus`) imutável, `seed/ideas.json` com 24 entradas (21 API REST TLPP, 22 Portal do cliente, 23 Modernização strangler, 24 Integração Protheus × marketplaces), migration `0009_showcase_protheus_track.sql` e filtro `track` em `GET /api/showcase`; `GET /api/protheus-track` público com 4 passos (`seed/protheus_track.json`: problema → método/skills Protheus → prova) compostos com as entradas `21..24` e prova viva via ACL (`HttpProtheusTrackProofAdapter`: contrato, idempotência `201→200`, fiscal `422`; `200` + `proof.status=Available|Unavailable`, nunca 500 por mock fora). `mock-protheus` com `POST /mock/protheus/pedidos` idempotente (`Idempotency-Key`, `201`/`200`+`Idempotent-Replay`/`409`/`400`) e `POST /mock/protheus/fiscal/validar` (`200`/`422`, `NCM`/`EAN`/`CSOSN` sempre da fonte). Web: `/protheus` público em `features/protheus`, filtro de trilha no Showcase e item "Trilha Protheus" no shell. Mobile: `1..=24` + `track` no detalhe. E2E `showcase_e2e.rs`/`protheus_track_e2e.rs`, OpenAPI `/docs` e span `protheus_track_proof`.
+
+---
+
 ## Cobertura de RN nas tasks (RN-001..RN-009)
 
 | RN | Regra | Story(ies) | Task(s) que garantem |
@@ -809,3 +821,4 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 2. Por BC: `openspec-propose "ep-XXX-<bc>"` → `openspec-apply-change` → `openspec-archive-change`.
 3. Manter `backlog.md` como fonte única de tasks; registrar mudanças pós-baseline em T08/T09.
 4. Mobile (R1): implementado em `ep-100-mobile-dioxus` (ver §EP-100 e `crates/mobile-dioxus/AGENTS.md`).
+5. Complemento (R1): trilha Modernização Protheus implementada em `ep-106-protheus-showcase-track` (ver §EP-106, `/protheus` e `crates/mock-protheus/AGENTS.md`); próximo do plano é o discovery/backlog do precificador Mercado Livre (`ml-pricer-mvp`).

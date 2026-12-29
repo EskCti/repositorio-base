@@ -46,17 +46,19 @@ impl From<Uuid> for ShowcaseEntryId {
 
 impl ValueObject for ShowcaseEntryId {}
 
-/// Número da ideia no intervalo 1..=20 (identidade de negócio da vitrine).
+/// Número da ideia no intervalo 1..=24 (20 ideias + 4 passos da trilha Protheus).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct IdeaNumber(u8);
 
 impl IdeaNumber {
     pub const MIN: u8 = 1;
-    pub const MAX: u8 = 20;
+    pub const MAX: u8 = 24;
+    pub const PORTFOLIO_MAX: u8 = 20;
+    pub const PROTHEUS_MIN: u8 = 21;
 
     pub fn try_new(value: u8) -> DomainResult<Self> {
         if !(Self::MIN..=Self::MAX).contains(&value) {
-            return Err(DomainErrors::single("idea number must be between 1 and 20"));
+            return Err(DomainErrors::single("idea number must be between 1 and 24"));
         }
         Ok(Self(value))
     }
@@ -74,7 +76,7 @@ impl IdeaNumber {
 
     pub fn from_i16(value: i16) -> DomainResult<Self> {
         let converted = u8::try_from(value)
-            .map_err(|_| DomainErrors::single("idea number must be between 1 and 20"))?;
+            .map_err(|_| DomainErrors::single("idea number must be between 1 and 24"))?;
         Self::try_new(converted)
     }
 
@@ -199,6 +201,65 @@ impl Serialize for ReleaseTag {
 }
 
 impl<'de> Deserialize<'de> for ReleaseTag {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        Self::parse(&raw).map_err(|errors| serde::de::Error::custom(join_errors(&errors)))
+    }
+}
+
+/// Trilha da entrada da vitrine (`Portfolio` = 20 ideias; `Protheus` = trilha 21..24).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub enum ShowcaseTrack {
+    #[default]
+    Portfolio,
+    Protheus,
+}
+
+impl ShowcaseTrack {
+    pub fn parse(raw: &str) -> DomainResult<Self> {
+        let normalized: String = raw
+            .trim()
+            .to_ascii_lowercase()
+            .chars()
+            .filter(|c| !matches!(c, ' ' | '_' | '-'))
+            .collect();
+        match normalized.as_str() {
+            "portfolio" => Ok(Self::Portfolio),
+            "protheus" => Ok(Self::Protheus),
+            _ => Err(DomainErrors::single("invalid showcase track")),
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Portfolio => "Portfolio",
+            Self::Protheus => "Protheus",
+        }
+    }
+
+    /// Define a trilha esperada para um número de ideia.
+    pub fn for_idea_number(idea_number: IdeaNumber) -> Self {
+        if idea_number.as_u8() <= IdeaNumber::PORTFOLIO_MAX {
+            Self::Portfolio
+        } else {
+            Self::Protheus
+        }
+    }
+
+    pub fn matches_idea_number(&self, idea_number: IdeaNumber) -> bool {
+        *self == Self::for_idea_number(idea_number)
+    }
+}
+
+impl ValueObject for ShowcaseTrack {}
+
+impl Serialize for ShowcaseTrack {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for ShowcaseTrack {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = String::deserialize(deserializer)?;
         Self::parse(&raw).map_err(|errors| serde::de::Error::custom(join_errors(&errors)))
@@ -384,17 +445,21 @@ mod tests {
     fn idea_number_accepts_boundaries_and_rejects_out_of_range() {
         assert_eq!(IdeaNumber::try_new(1).unwrap().as_u8(), 1);
         assert_eq!(IdeaNumber::try_new(20).unwrap().as_u8(), 20);
+        assert_eq!(IdeaNumber::try_new(24).unwrap().as_u8(), 24);
         assert_eq!(IdeaNumber::try_new(7).unwrap().as_i16(), 7);
         assert_eq!(IdeaNumber::from_i16(20).unwrap().as_u8(), 20);
+        assert_eq!(IdeaNumber::from_i16(24).unwrap().as_u8(), 24);
         assert!(IdeaNumber::try_new(0).is_err());
-        assert!(IdeaNumber::try_new(21).is_err());
+        assert!(IdeaNumber::try_new(25).is_err());
         assert!(IdeaNumber::from_i16(0).is_err());
-        assert!(IdeaNumber::from_i16(21).is_err());
+        assert!(IdeaNumber::from_i16(25).is_err());
     }
 
     #[test]
     fn idea_number_parse_handles_blank_and_invalid() {
         assert_eq!(IdeaNumber::parse(" 3 ").unwrap().as_u8(), 3);
+        assert_eq!(IdeaNumber::parse("21").unwrap().as_u8(), 21);
+        assert_eq!(IdeaNumber::parse("24").unwrap().as_u8(), 24);
         assert_eq!(
             IdeaNumber::parse("").unwrap_err().as_slice()[0].message(),
             "idea number must not be blank"
@@ -403,8 +468,48 @@ mod tests {
             IdeaNumber::parse("abc").unwrap_err().as_slice()[0].message(),
             "invalid idea number"
         );
-        assert!(IdeaNumber::parse("21").is_err());
+        assert!(IdeaNumber::parse("25").is_err());
         assert!(IdeaNumber::parse("999").is_err());
+    }
+
+    #[test]
+    fn showcase_track_parse_format_coherence_and_serde() {
+        assert_eq!(ShowcaseTrack::default(), ShowcaseTrack::Portfolio);
+        assert_eq!(
+            ShowcaseTrack::parse("portfolio").unwrap(),
+            ShowcaseTrack::Portfolio
+        );
+        assert_eq!(
+            ShowcaseTrack::parse(" PROTHEUS ").unwrap(),
+            ShowcaseTrack::Protheus
+        );
+        assert!(ShowcaseTrack::parse("unknown").is_err());
+        assert_eq!(ShowcaseTrack::Portfolio.as_str(), "Portfolio");
+        assert_eq!(ShowcaseTrack::Protheus.as_str(), "Protheus");
+
+        let portfolio_idea = IdeaNumber::try_new(20).unwrap();
+        let protheus_idea = IdeaNumber::try_new(21).unwrap();
+        assert_eq!(
+            ShowcaseTrack::for_idea_number(portfolio_idea),
+            ShowcaseTrack::Portfolio
+        );
+        assert_eq!(
+            ShowcaseTrack::for_idea_number(protheus_idea),
+            ShowcaseTrack::Protheus
+        );
+        assert!(ShowcaseTrack::Portfolio.matches_idea_number(portfolio_idea));
+        assert!(!ShowcaseTrack::Portfolio.matches_idea_number(protheus_idea));
+        assert!(ShowcaseTrack::Protheus.matches_idea_number(protheus_idea));
+
+        assert_eq!(
+            serde_json::to_string(&ShowcaseTrack::Protheus).unwrap(),
+            "\"Protheus\""
+        );
+        assert_eq!(
+            serde_json::from_str::<ShowcaseTrack>("\"protheus\"").unwrap(),
+            ShowcaseTrack::Protheus
+        );
+        assert!(serde_json::from_str::<ShowcaseTrack>("\"other\"").is_err());
     }
 
     #[test]

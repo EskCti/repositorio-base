@@ -14,7 +14,13 @@ Bootstrap + **shell admin** (sidebar colapsável, topbar, rodapé) com Tailwind 
   (session em `localStorage`, guards de rota/RBAC no cliente, erros `{errors:[...]}`).
 - **EP-003 Showcase (US-033)**: `/showcase`, `/showcase/:idea` (públicos) e
   `/showcase/:idea/edit` (protegido por `RequireAuth`) em `features/showcase`
-  (server fns + `ApiResponse`, erros `{errors:[...]}`).
+  (server fns + `ApiResponse`, erros `{errors:[...]}`). Pós-EP-106: galeria com 24 entradas
+  e filtro de trilha (`Portfolio`/`Protheus`), detalhe exibindo `track`.
+- **EP-106 Trilha Modernização Protheus (complemento)**: `/protheus` público em
+  `features/protheus` (`domain`/`application`/`infrastructure` server fn pública
+  `GET /api/protheus-track` sem Bearer/`presentation`) com 4 passos problema → método → prova,
+  prova viva (contrato/idempotência/erro fiscal), aviso de `Unavailable` e links para
+  `/showcase/{idea}` e `/docs`; item "Trilha Protheus" no menu.
 - **EP-102 Bulk Process (R1)**: `/bulk` (upload multipart with `FileReader` wasm + listagem
   paginada/filtro) e `/bulk/:id` (detalhe com polling de 2s enquanto `Pending`/`Processing` e
   tabela paginada de erros), protegidos por `RequireAuth`, em `features/bulk`; item
@@ -53,6 +59,7 @@ src/
 │   ├── bulk/        # EP-102: domain/application/infrastructure/presentation
 │   ├── flags/       # EP-103: domain/application/infrastructure/presentation
 │   ├── pdf/         # EP-104: domain/application/infrastructure/presentation
+│   ├── protheus/    # EP-106: domain/application/infrastructure/presentation (/protheus)
 │   └── observability/ # EP-105: domain (parser Prometheus/summary), application, infrastructure, presentation
 └── shared/          # config (API_BASE_URL), shell_navigation
 style/main.css       # Tailwind v4 (input)

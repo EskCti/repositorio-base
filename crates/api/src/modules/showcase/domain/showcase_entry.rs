@@ -4,13 +4,15 @@ use crate::modules::catalog::domain::ProjectId;
 
 use super::value_objects::{
     DemoLink, IdeaNumber, IdeaSummary, IdeaTitle, ProjectRef, ReadmeMarkdown, ReleaseTag,
-    ShowcaseEntryId, ShowcaseStatus,
+    ShowcaseEntryId, ShowcaseStatus, ShowcaseTrack,
 };
 
 /// Aggregate root do BC-02 Showcase.
 ///
 /// Invariantes:
 /// - **DEC-014** — `status == Done` exige README não vazio e demo link válido.
+/// - `track` MUST ser coerente com `idea_number` (`Portfolio` ⇔ `1..=20`,
+///   `Protheus` ⇔ `21..=24`) e é imutável após a criação/seed.
 /// - `project_ref`, quando presente, é validado via `ProjectLookupPort` no use case.
 #[derive(Debug, Clone)]
 pub struct ShowcaseEntry {
@@ -20,6 +22,7 @@ pub struct ShowcaseEntry {
     summary: IdeaSummary,
     status: ShowcaseStatus,
     release: ReleaseTag,
+    track: ShowcaseTrack,
     demo_link: Option<DemoLink>,
     readme_md: ReadmeMarkdown,
     project_ref: ProjectRef,
@@ -33,21 +36,26 @@ impl ShowcaseEntry {
         title: IdeaTitle,
         summary: IdeaSummary,
         release: ReleaseTag,
-    ) -> Self {
-        Self {
+        track: ShowcaseTrack,
+    ) -> DomainResult<Self> {
+        let entry = Self {
             id,
             idea_number,
             title,
             summary,
             status: ShowcaseStatus::Planned,
             release,
+            track,
             demo_link: None,
             readme_md: ReadmeMarkdown::default(),
             project_ref: ProjectRef::none(),
-        }
+        };
+        entry.ensure_track_matches_idea()?;
+        Ok(entry)
     }
 
-    /// Reconstitui o aggregate garantindo a invariante de publicação (DEC-014).
+    /// Reconstitui o aggregate garantindo a coerência da trilha e a invariante de
+    /// publicação (DEC-014).
     #[allow(clippy::too_many_arguments)]
     pub fn restore(
         id: ShowcaseEntryId,
@@ -56,6 +64,7 @@ impl ShowcaseEntry {
         summary: IdeaSummary,
         status: ShowcaseStatus,
         release: ReleaseTag,
+        track: ShowcaseTrack,
         demo_link: Option<DemoLink>,
         readme_md: ReadmeMarkdown,
         project_ref: ProjectRef,
@@ -67,14 +76,40 @@ impl ShowcaseEntry {
             summary,
             status,
             release,
+            track,
             demo_link,
             readme_md,
             project_ref,
         };
+        let mut errors = DomainErrors::new();
+        if !entry.track.matches_idea_number(entry.idea_number) {
+            errors.add(DomainError::validation(format!(
+                "showcase track {} does not match idea number {}",
+                entry.track.as_str(),
+                entry.idea_number.as_u8()
+            )));
+        }
         if entry.status == ShowcaseStatus::Done {
-            entry.ensure_publish_ready()?;
+            if let Err(found) = entry.ensure_publish_ready() {
+                errors.extend(found);
+            }
+        }
+        if !errors.is_empty() {
+            return Err(errors);
         }
         Ok(entry)
+    }
+
+    fn ensure_track_matches_idea(&self) -> DomainResult<()> {
+        if self.track.matches_idea_number(self.idea_number) {
+            Ok(())
+        } else {
+            Err(DomainErrors::single(format!(
+                "showcase track {} does not match idea number {}",
+                self.track.as_str(),
+                self.idea_number.as_u8()
+            )))
+        }
     }
 
     pub fn update_content(
@@ -176,6 +211,10 @@ impl ShowcaseEntry {
         self.release
     }
 
+    pub fn track(&self) -> ShowcaseTrack {
+        self.track
+    }
+
     pub fn demo_link(&self) -> Option<&DemoLink> {
         self.demo_link.as_ref()
     }
@@ -206,7 +245,21 @@ mod tests {
             IdeaTitle::try_new("API Gateway").unwrap(),
             IdeaSummary::try_new("summary").unwrap(),
             ReleaseTag::R1,
+            ShowcaseTrack::Portfolio,
         )
+        .unwrap()
+    }
+
+    fn make_track_entry(idea: u8, track: ShowcaseTrack) -> ShowcaseEntry {
+        ShowcaseEntry::create(
+            ShowcaseEntryId::new_v4(),
+            IdeaNumber::try_new(idea).unwrap(),
+            IdeaTitle::try_new(&format!("Idea {idea}")).unwrap(),
+            IdeaSummary::try_new("summary").unwrap(),
+            ReleaseTag::R2,
+            track,
+        )
+        .unwrap()
     }
 
     fn demo() -> DemoLink {
@@ -316,6 +369,7 @@ mod tests {
             summary.clone(),
             ShowcaseStatus::Done,
             ReleaseTag::R2,
+            ShowcaseTrack::Portfolio,
             Some(demo()),
             readme.clone(),
             ProjectRef::none(),
@@ -323,19 +377,104 @@ mod tests {
         .unwrap();
         assert_eq!(restored.status(), ShowcaseStatus::Done);
         assert_eq!(restored.idea_number(), idea);
+        assert_eq!(restored.track(), ShowcaseTrack::Portfolio);
 
         let invalid = ShowcaseEntry::restore(
+            id,
+            idea,
+            title.clone(),
+            summary.clone(),
+            ShowcaseStatus::Done,
+            ReleaseTag::R2,
+            ShowcaseTrack::Portfolio,
+            None,
+            readme.clone(),
+            ProjectRef::none(),
+        );
+        assert!(invalid.is_err());
+
+        let inconsistent = ShowcaseEntry::restore(
             id,
             idea,
             title,
             summary,
             ShowcaseStatus::Done,
             ReleaseTag::R2,
+            ShowcaseTrack::Protheus,
             None,
             readme,
             ProjectRef::none(),
-        );
-        assert!(invalid.is_err());
+        )
+        .unwrap_err();
+        assert_eq!(inconsistent.as_slice().len(), 2);
+    }
+
+    #[test]
+    fn create_validates_track_idea_coherence() {
+        assert_eq!(make_entry().track(), ShowcaseTrack::Portfolio);
+        assert!(ShowcaseEntry::create(
+            ShowcaseEntryId::new_v4(),
+            IdeaNumber::try_new(21).unwrap(),
+            IdeaTitle::try_new("API REST TLPP").unwrap(),
+            IdeaSummary::try_new("summary").unwrap(),
+            ReleaseTag::R2,
+            ShowcaseTrack::Protheus,
+        )
+        .is_ok());
+        assert!(ShowcaseEntry::create(
+            ShowcaseEntryId::new_v4(),
+            IdeaNumber::try_new(24).unwrap(),
+            IdeaTitle::try_new("Marketplaces").unwrap(),
+            IdeaSummary::try_new("summary").unwrap(),
+            ReleaseTag::R2,
+            ShowcaseTrack::Protheus,
+        )
+        .is_ok());
+
+        let portfolio_with_protheus = ShowcaseEntry::create(
+            ShowcaseEntryId::new_v4(),
+            IdeaNumber::try_new(1).unwrap(),
+            IdeaTitle::try_new("API Gateway").unwrap(),
+            IdeaSummary::try_new("summary").unwrap(),
+            ReleaseTag::R1,
+            ShowcaseTrack::Protheus,
+        )
+        .unwrap_err();
+        assert!(portfolio_with_protheus.as_slice()[0]
+            .message()
+            .contains("does not match idea number"));
+
+        assert!(ShowcaseEntry::create(
+            ShowcaseEntryId::new_v4(),
+            IdeaNumber::try_new(21).unwrap(),
+            IdeaTitle::try_new("API REST TLPP").unwrap(),
+            IdeaSummary::try_new("summary").unwrap(),
+            ReleaseTag::R2,
+            ShowcaseTrack::Portfolio,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn track_is_immutable_after_content_and_status_updates() {
+        let mut entry = make_track_entry(21, ShowcaseTrack::Protheus);
+        entry
+            .update_content(
+                IdeaTitle::try_new("Updated").unwrap(),
+                IdeaSummary::try_new("updated").unwrap(),
+                ReleaseTag::R1,
+            )
+            .unwrap();
+        entry.change_status(ShowcaseStatus::InProgress).unwrap();
+        entry.change_demo_link(Some(demo())).unwrap();
+        entry
+            .change_readme(ReadmeMarkdown::try_new("# Why").unwrap())
+            .unwrap();
+        entry.publish().unwrap();
+        entry.link_project(ProjectId::new_v4()).unwrap();
+        entry.unlink_project().unwrap();
+        assert_eq!(entry.track(), ShowcaseTrack::Protheus);
+        assert_eq!(entry.idea_number().as_u8(), 21);
     }
 
     #[test]

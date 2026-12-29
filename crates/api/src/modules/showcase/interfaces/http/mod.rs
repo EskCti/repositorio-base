@@ -13,4 +13,5 @@ pub fn showcase_routes() -> Router<AppState> {
             "/api/showcase/{idea}",
             get(handlers::get_showcase_entry).put(handlers::update_showcase_entry),
         )
+        .route("/api/protheus-track", get(handlers::get_protheus_track))
 }

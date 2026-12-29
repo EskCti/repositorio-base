@@ -10,6 +10,7 @@ use crate::features::showcase::domain::ShowcaseDetail;
 pub struct ShowcaseFilter {
     pub release: Option<String>,
     pub status: Option<String>,
+    pub track: Option<String>,
     pub page: u32,
     pub per_page: u32,
 }
@@ -19,6 +20,7 @@ impl Default for ShowcaseFilter {
         Self {
             release: None,
             status: None,
+            track: None,
             page: 1,
             per_page: 20,
         }
@@ -53,6 +55,7 @@ mod tests {
         assert_eq!(filter.page, 1);
         assert_eq!(filter.per_page, 20);
         assert!(filter.release.is_none());
+        assert!(filter.track.is_none());
 
         let detail = ShowcaseDetail {
             id: "e1".into(),
@@ -61,6 +64,7 @@ mod tests {
             summary: "s".into(),
             status: "Done".into(),
             release: "R3".into(),
+            track: "Portfolio".into(),
             demo_link: Some("https://x.dev".into()),
             readme_md: "# Why".into(),
             project_ref: None,

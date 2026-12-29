@@ -5,7 +5,7 @@ use crate::modules::showcase::domain::ports::{
     Page, ShowcaseCard, ShowcaseDetail, ShowcaseEntryRepository,
 };
 use crate::modules::showcase::domain::{
-    DemoLink, ReadmeMarkdown, ReleaseTag, ShowcaseEntry, ShowcaseStatus,
+    DemoLink, ReadmeMarkdown, ReleaseTag, ShowcaseEntry, ShowcaseStatus, ShowcaseTrack,
 };
 
 pub use crate::modules::showcase::domain::ports::ShowcaseReadRepository;
@@ -35,6 +35,7 @@ pub struct ShowcaseEntryOutDTO {
     pub summary: String,
     pub status: String,
     pub release: String,
+    pub track: String,
     pub demo_link: Option<String>,
     pub readme_md: String,
     pub project_ref: Option<String>,
@@ -49,6 +50,7 @@ impl ShowcaseEntryOutDTO {
             summary: entry.summary().as_str().to_string(),
             status: entry.status().as_str().to_string(),
             release: entry.release().as_str().to_string(),
+            track: entry.track().as_str().to_string(),
             demo_link: entry.demo_link().map(|link| link.as_str().to_string()),
             readme_md: entry.readme_md().as_str().to_string(),
             project_ref: entry.project_ref().project_id().map(|id| id.to_string()),
@@ -63,6 +65,7 @@ impl ShowcaseEntryOutDTO {
             summary: detail.summary.clone(),
             status: detail.status.as_str().to_string(),
             release: detail.release.as_str().to_string(),
+            track: detail.track.as_str().to_string(),
             demo_link: detail.demo_link.clone(),
             readme_md: detail.readme_md.clone(),
             project_ref: detail.project_ref.map(|id| id.to_string()),
@@ -79,6 +82,7 @@ pub struct ShowcaseCardDTO {
     pub summary: String,
     pub status: String,
     pub release: String,
+    pub track: String,
     pub demo_link: Option<String>,
     pub project_ref: Option<String>,
 }
@@ -92,6 +96,7 @@ impl ShowcaseCardDTO {
             summary: card.summary.clone(),
             status: card.status.as_str().to_string(),
             release: card.release.as_str().to_string(),
+            track: card.track.as_str().to_string(),
             demo_link: card.demo_link.clone(),
             project_ref: card.project_ref.map(|id| id.to_string()),
         }
@@ -126,6 +131,8 @@ pub struct ListShowcaseParams {
     #[serde(default)]
     pub status: Option<String>,
     #[serde(default)]
+    pub track: Option<String>,
+    #[serde(default)]
     pub page: Option<u32>,
     #[serde(default)]
     pub per_page: Option<u32>,
@@ -151,6 +158,10 @@ pub fn release_str(release: ReleaseTag) -> &'static str {
     release.as_str()
 }
 
+pub fn track_str(track: ShowcaseTrack) -> &'static str {
+    track.as_str()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,6 +181,7 @@ mod tests {
         assert_eq!(out.summary, entry.summary().as_str());
         assert_eq!(out.status, "Planned");
         assert_eq!(out.release, "R1");
+        assert_eq!(out.track, "Portfolio");
         assert!(out.demo_link.is_none());
         assert_eq!(out.readme_md, "");
         assert!(out.project_ref.is_none());
@@ -191,6 +203,7 @@ mod tests {
         let dto = ShowcaseCardDTO::from_card(&card);
         assert_eq!(dto.idea_number, 5);
         assert_eq!(dto.release, card.release.as_str());
+        assert_eq!(dto.track, card.track.as_str());
 
         let page = Page::new(vec![card], 2, 10, 21);
         let dto_page = ShowcasePageOutDTO::from_page(page);
@@ -207,6 +220,11 @@ mod tests {
         assert!(empty.demo_link.is_none());
         assert!(empty.readme_md.is_none());
         assert!(empty.project_ref.is_none());
+
+        let params: ListShowcaseParams = serde_json::from_str("{}").unwrap();
+        assert!(params.track.is_none());
+        let params: ListShowcaseParams = serde_json::from_str(r#"{"track":"Protheus"}"#).unwrap();
+        assert_eq!(params.track.as_deref(), Some("Protheus"));
 
         let full: ShowcaseEntryInDTO = serde_json::from_str(
             r##"{"status":"Done","demo_link":"https://x.dev","readme_md":"# Why","project_ref":"p"}"##,
@@ -226,6 +244,8 @@ mod tests {
         assert_eq!(readme_str(&readme), "# Why");
         assert_eq!(status_str(ShowcaseStatus::Done), "Done");
         assert_eq!(release_str(ReleaseTag::Mvp), "Mvp");
+        assert_eq!(track_str(ShowcaseTrack::Portfolio), "Portfolio");
+        assert_eq!(track_str(ShowcaseTrack::Protheus), "Protheus");
 
         let entry = ShowcaseEntry::create(
             crate::modules::showcase::domain::ShowcaseEntryId::new_v4(),
@@ -233,7 +253,9 @@ mod tests {
             IdeaTitle::try_new("Title").unwrap(),
             IdeaSummary::try_new("").unwrap(),
             ReleaseTag::Mvp,
-        );
+            ShowcaseTrack::Portfolio,
+        )
+        .unwrap();
         let _ = ProjectId::new_v4();
         assert_eq!(entry.idea_number().as_u8(), 1);
     }

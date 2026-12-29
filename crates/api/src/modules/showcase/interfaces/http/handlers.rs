@@ -16,11 +16,14 @@ use crate::modules::showcase::application::list_showcase::{
     GetShowcaseEntryQuery, ListShowcaseQuery,
 };
 use crate::modules::showcase::application::parse_idea_number;
+use crate::modules::showcase::application::protheus_track::{
+    GetProtheusTrackQuery, ProtheusTrackOutDTO,
+};
 use crate::modules::showcase::application::update_showcase_entry::UpdateShowcaseEntryUseCase;
 use crate::modules::showcase::application::{is_database_error, is_entry_not_found};
 use crate::modules::showcase::domain::ports::{ShowcaseEntryRepository, ShowcaseReadRepository};
 use crate::modules::showcase::infrastructure::{
-    ShowcaseReadSqlxRepository, ShowcaseSqlxRepository,
+    HttpProtheusTrackProofAdapter, ShowcaseReadSqlxRepository, ShowcaseSqlxRepository,
 };
 use crate::AppState;
 
@@ -70,6 +73,7 @@ fn parse_idea_path(raw: &str) -> Result<crate::modules::showcase::domain::IdeaNu
     params(
         ("release", Query, description = "Release (MVP, R1..R4)"),
         ("status", Query, description = "Status (Planned, InProgress, Done)"),
+        ("track", Query, description = "Trilha (Portfolio, Protheus)"),
         ("page", Query, description = "Página (>= 1)"),
         ("per_page", Query, description = "Itens por página (1..100)"),
     ),
@@ -96,7 +100,7 @@ pub async fn list_showcase(
     tag = "showcase",
     get,
     path = "/api/showcase/{idea}",
-    params(("idea", description = "Número da ideia (1..20)")),
+    params(("idea", description = "Número da ideia (1..24)")),
     responses(
         (status = 200, description = "Detalhe da entrada", body = ShowcaseEntryOutDTO),
         (status = 400, description = "Número de ideia inválido", body = ErrorResponse),
@@ -121,7 +125,7 @@ pub async fn get_showcase_entry(
     tag = "showcase",
     put,
     path = "/api/showcase/{idea}",
-    params(("idea", description = "Número da ideia (1..20)")),
+    params(("idea", description = "Número da ideia (1..24)")),
     request_body = ShowcaseEntryInDTO,
     responses(
         (status = 200, description = "Entrada atualizada", body = ShowcaseEntryOutDTO),
@@ -145,5 +149,32 @@ pub async fn update_showcase_entry(
         .execute(idea_number, input)
         .await
         .map_err(map_showcase_error)?;
+    Ok(Json(output))
+}
+
+/// Trilha pública "Modernização Protheus" (4 passos + prova viva do mock).
+#[utoipa::path(
+    tag = "showcase",
+    get,
+    path = "/api/protheus-track",
+    responses(
+        (status = 200, description = "Trilha com passos e prova viva", body = ProtheusTrackOutDTO),
+        (status = 500, description = "Erro interno", body = ErrorResponse),
+    )
+)]
+pub async fn get_protheus_track(
+    State(state): State<AppState>,
+) -> Result<Json<ProtheusTrackOutDTO>, ApiError> {
+    let read = read_repository(&state);
+    let proof = Arc::new(HttpProtheusTrackProofAdapter::new(
+        state.gateway.settings.mock_protheus_url.clone(),
+    ));
+    let output = GetProtheusTrackQuery::new(read, proof)
+        .execute()
+        .await
+        .map_err(|errors| {
+            tracing::error!(?errors, "protheus track query failed");
+            ApiError::Internal
+        })?;
     Ok(Json(output))
 }

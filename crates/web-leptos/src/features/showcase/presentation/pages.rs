@@ -19,7 +19,9 @@ use crate::features::identity::presentation::session_context::expect_session_con
 use crate::features::showcase::application::{
     GetShowcaseEntryUseCase, IShowcaseApi, ListShowcaseUseCase, UpdateShowcaseEntryUseCase,
 };
-use crate::features::showcase::domain::{ReleaseTag, ShowcaseFilter, ShowcaseForm, ShowcaseStatus};
+use crate::features::showcase::domain::{
+    ReleaseTag, ShowcaseFilter, ShowcaseForm, ShowcaseStatus, ShowcaseTrack,
+};
 use crate::features::showcase::infrastructure::HttpShowcaseApi;
 
 fn api() -> Arc<dyn IShowcaseApi> {
@@ -49,6 +51,14 @@ fn status_filter_options() -> Vec<(String, String)> {
     options
 }
 
+fn track_filter_options() -> Vec<(String, String)> {
+    let mut options = vec![(String::new(), "Todas".to_string())];
+    for track in ShowcaseTrack::all() {
+        options.push((track.as_str().to_string(), track.label().to_string()));
+    }
+    options
+}
+
 fn status_edit_options() -> Vec<(String, String)> {
     ShowcaseStatus::all()
         .into_iter()
@@ -64,10 +74,11 @@ fn status_edit_options() -> Vec<(String, String)> {
 pub fn ShowcaseGalleryPage() -> impl IntoView {
     let release = RwSignal::new(String::new());
     let status = RwSignal::new(String::new());
+    let track = RwSignal::new(String::new());
 
     let page = Resource::new(
-        move || (release.get(), status.get()),
-        move |(release, status)| async move {
+        move || (release.get(), status.get(), track.get()),
+        move |(release, status, track)| async move {
             let filter = ShowcaseFilter {
                 release: if release.trim().is_empty() {
                     None
@@ -79,8 +90,13 @@ pub fn ShowcaseGalleryPage() -> impl IntoView {
                 } else {
                     Some(status)
                 },
+                track: if track.trim().is_empty() {
+                    None
+                } else {
+                    Some(track)
+                },
                 page: 1,
-                per_page: 20,
+                per_page: 24,
             };
             ListShowcaseUseCase::new(api())
                 .execute(filter)
@@ -91,14 +107,19 @@ pub fn ShowcaseGalleryPage() -> impl IntoView {
 
     view! {
         <div class="space-y-6">
-            <div>
-                <h1 class="text-2xl font-bold">"Showcase"</h1>
-                <p class="text-sm text-muted-foreground">
-                    "Vitrine pública das 20 ideias do portfólio."
-                </p>
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl font-bold">"Showcase"</h1>
+                    <p class="text-sm text-muted-foreground">
+                        "Vitrine pública das 24 ideias do portfólio (20 ideias + trilha Modernização Protheus)."
+                    </p>
+                </div>
+                <A href="/protheus" attr:class="text-sm text-primary underline">
+                    "Ver trilha Modernização Protheus"
+                </A>
             </div>
 
-            <div class="grid gap-4 md:grid-cols-2">
+            <div class="grid gap-4 md:grid-cols-3">
                 <SelectField
                     id="showcase-filter-release"
                     label="Release"
@@ -112,6 +133,13 @@ pub fn ShowcaseGalleryPage() -> impl IntoView {
                     value=status
                     options=status_filter_options()
                     on_change=Callback::new(move |value| status.set(value))
+                />
+                <SelectField
+                    id="showcase-filter-track"
+                    label="Trilha"
+                    value=track
+                    options=track_filter_options()
+                    on_change=Callback::new(move |value| track.set(value))
                 />
             </div>
 
@@ -136,9 +164,10 @@ pub fn ShowcaseGalleryPage() -> impl IntoView {
                                                     <span>{format!("#{:02}", card.idea_number)}</span>
                                                     <span>
                                                         {format!(
-                                                            "{} · {}",
+                                                            "{} · {} · {}",
                                                             card.release_enum().label(),
-                                                            card.status_enum().label()
+                                                            card.status_enum().label(),
+                                                            card.track_enum().label()
                                                         )}
                                                     </span>
                                                 </div>
@@ -205,9 +234,10 @@ pub fn ShowcaseDetailPage() -> impl IntoView {
                                     <h1 class="text-2xl font-bold">{detail.title.clone()}</h1>
                                     <p class="text-sm text-muted-foreground">
                                         {format!(
-                                            "{} · {}",
+                                            "{} · {} · {}",
                                             detail.release_enum().label(),
-                                            detail.status_enum().label()
+                                            detail.status_enum().label(),
+                                            detail.track_enum().label()
                                         )}
                                     </p>
                                     <p>{detail.summary.clone()}</p>

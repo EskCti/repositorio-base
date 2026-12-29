@@ -1,0 +1,46 @@
+[
+  {
+    "idea_number": 21,
+    "title": "API REST TLPP",
+    "problem": "O ERP expõe operações apenas em AdvPL/TLPP acoplado ao banco; integrações externas ficam frágeis e sem contrato estável.",
+    "method": [
+      "req-protheus-discovery",
+      "backend-protheus-api-tlpp",
+      "test-protheus-contract"
+    ],
+    "proof": "O mock-protheus expõe GET /mock/protheus/pedidos e /clientes; a prova viva mostra o contrato traduzido por ACL."
+  },
+  {
+    "idea_number": 22,
+    "title": "Portal do cliente",
+    "problem": "O cliente acompanha pedidos por atendimento manual e planilhas; falta uma experiência self-service sobre os dados do ERP.",
+    "method": [
+      "req-protheus-discovery",
+      "req-protheus-migration-strategy",
+      "core-protheus-anticorruption"
+    ],
+    "proof": "A prova viva consulta pedidos e clientes no mock e demonstra a fronteira ACL sem expor o modelo bruto do ERP."
+  },
+  {
+    "idea_number": 23,
+    "title": "Modernização strangler",
+    "problem": "A modernização big-bang do legado Protheus tem risco alto; é preciso migrar por fatias com convivência e rollback.",
+    "method": [
+      "req-protheus-discovery",
+      "req-protheus-migration-strategy",
+      "core-protheus-anticorruption"
+    ],
+    "proof": "A prova viva de idempotência (Idempotency-Key) demonstra como a nova borda convive com o ERP sem duplicar pedidos."
+  },
+  {
+    "idea_number": 24,
+    "title": "Integração Protheus × marketplaces",
+    "problem": "Pedidos de marketplaces chegam duplicados/divergentes e dados fiscais inválidos bloqueiam o faturamento no ERP.",
+    "method": [
+      "core-protheus-anticorruption",
+      "backend-protheus-api-tlpp",
+      "test-protheus-contract"
+    ],
+    "proof": "A prova viva simula criação idempotente de pedido e rejeição fiscal (422) com NCM/EAN/CSOSN fornecidos pela fonte."
+  }
+]

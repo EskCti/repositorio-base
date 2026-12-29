@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{DomainErrors, DomainResult};
 
 use crate::modules::showcase::domain::ports::{ShowcaseFilter, ShowcaseReadRepository};
-use crate::modules::showcase::domain::{IdeaNumber, ReleaseTag, ShowcaseStatus};
+use crate::modules::showcase::domain::{IdeaNumber, ReleaseTag, ShowcaseStatus, ShowcaseTrack};
 
 use super::accumulate;
 use super::dto::{ListShowcaseParams, ShowcaseEntryOutDTO, ShowcasePageOutDTO};
@@ -40,6 +40,15 @@ impl ListShowcaseQuery {
             Some(raw) => accumulate(ShowcaseStatus::parse(raw), &mut errors),
             None => None,
         };
+        let track = match params
+            .track
+            .as_deref()
+            .map(str::trim)
+            .filter(|raw| !raw.is_empty())
+        {
+            Some(raw) => accumulate(ShowcaseTrack::parse(raw), &mut errors),
+            None => None,
+        };
 
         if !errors.is_empty() {
             return Err(errors);
@@ -47,7 +56,11 @@ impl ListShowcaseQuery {
 
         let page = params.page.unwrap_or(1).max(1);
         let per_page = params.per_page.unwrap_or(20).clamp(1, 100);
-        let filter = ShowcaseFilter { release, status };
+        let filter = ShowcaseFilter {
+            release,
+            status,
+            track,
+        };
 
         let result = self.read.list(&filter, page, per_page).await?;
         Ok(ShowcasePageOutDTO::from_page(result))
@@ -123,6 +136,7 @@ mod tests {
             .execute(ListShowcaseParams {
                 release: Some("MVP".into()),
                 status: Some("done".into()),
+                track: Some("Protheus".into()),
                 ..Default::default()
             })
             .await
@@ -131,6 +145,38 @@ mod tests {
         let filter = read.last_filter().expect("filter forwarded");
         assert_eq!(filter.release, Some(ReleaseTag::Mvp));
         assert_eq!(filter.status, Some(ShowcaseStatus::Done));
+        assert_eq!(filter.track, Some(ShowcaseTrack::Protheus));
+    }
+
+    #[tokio::test]
+    async fn filters_protheus_and_portfolio_tracks() {
+        let read = Arc::new(FakeShowcaseReadRepository::with_cards(vec![
+            sample_card(1),
+            sample_card(21),
+            sample_card(24),
+        ]));
+        let query = ListShowcaseQuery::new(read_repository(read));
+
+        let protheus = query
+            .execute(ListShowcaseParams {
+                track: Some("protheus".into()),
+                per_page: Some(50),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(protheus.total, 2);
+        assert!(protheus.items.iter().all(|card| card.track == "Protheus"));
+
+        let portfolio = query
+            .execute(ListShowcaseParams {
+                track: Some("PORTFOLIO".into()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(portfolio.total, 1);
+        assert_eq!(portfolio.items[0].track, "Portfolio");
     }
 
     #[tokio::test]
@@ -142,11 +188,12 @@ mod tests {
             .execute(ListShowcaseParams {
                 release: Some("R9".into()),
                 status: Some("unknown".into()),
+                track: Some("unknown".into()),
                 ..Default::default()
             })
             .await
             .unwrap_err();
-        assert_eq!(errors.as_slice().len(), 2);
+        assert_eq!(errors.as_slice().len(), 3);
     }
 
     #[tokio::test]
@@ -158,6 +205,7 @@ mod tests {
             .execute(ListShowcaseParams {
                 release: Some("  ".into()),
                 status: Some("".into()),
+                track: Some("   ".into()),
                 ..Default::default()
             })
             .await
@@ -166,16 +214,24 @@ mod tests {
 
     #[tokio::test]
     async fn gets_detail_by_idea_number_and_rejects_missing() {
-        let read = FakeShowcaseReadRepository::new();
+        let read = Arc::new(FakeShowcaseReadRepository::new());
         read.insert_detail(sample_detail(4));
-        let query = GetShowcaseEntryQuery::new(read_repository(Arc::new(read)));
+        let query = GetShowcaseEntryQuery::new(read_repository(read.clone()));
 
         let detail = query
             .execute(IdeaNumber::try_new(4).unwrap())
             .await
             .unwrap();
         assert_eq!(detail.idea_number, 4);
+        assert_eq!(detail.track, "Portfolio");
         assert!(!detail.readme_md.is_empty());
+
+        read.insert_detail(sample_detail(21));
+        let track_detail = query
+            .execute(IdeaNumber::try_new(21).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(track_detail.track, "Protheus");
 
         let errors = query
             .execute(IdeaNumber::try_new(5).unwrap())

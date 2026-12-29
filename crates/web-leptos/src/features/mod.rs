@@ -8,4 +8,5 @@ pub mod flags;
 pub mod identity;
 pub mod observability;
 pub mod pdf;
+pub mod protheus;
 pub mod showcase;

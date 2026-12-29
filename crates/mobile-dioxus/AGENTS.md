@@ -23,9 +23,11 @@ público (galeria/detalhe).
   vazias→`null`, `description` preservada, `status` só se alterado, `Archived` somente leitura),
   `ProjectDraft` (nome/owner obrigatórios; período opcional `start <= end`), telas Home/lista/
   detalhe/formulário.
-- Showcase: `IdeaNumber` (1..=20), `ListShowcaseUseCase`/`GetShowcaseEntryUseCase` com
+- Showcase: `IdeaNumber` (1..=24 após EP-106), `ListShowcaseUseCase`/`GetShowcaseEntryUseCase` com
   `TtlCache` apenas para leitura pública, filtros normalizados (`Mvp`..`R4`, `Planned/InProgress/Done`),
-  telas galeria/detalhe (README texto + link demo).
+  `track` opcional em `ShowcaseCard`/`ShowcaseEntry` (exibido no detalhe), galeria com `per_page=24`
+  e telas galeria/detalhe (README texto + link demo). O E2E cobre detalhe `21..24`, `25` inválido e
+  `track` no payload.
 - Navegação: `Route` tipada (`dioxus-router`), `/projects/new` antes de `:id`, guards
   `PrivateRoute`/`PublicOnlyRoute` reativos ao `AuthStore`, `AppShell` com `BottomNav`
   (Portfólio/Showcase/Perfil); Showcase público e Login acessíveis sem sessão.

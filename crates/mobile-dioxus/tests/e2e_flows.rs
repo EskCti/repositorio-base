@@ -385,6 +385,7 @@ fn showcase_cards() -> Vec<Value> {
             "summary": "resumo gateway",
             "status": "Planned",
             "release": "Mvp",
+            "track": "Portfolio",
             "demo_link": "https://demo.example.com",
             "project_ref": "p1"
         }),
@@ -395,6 +396,18 @@ fn showcase_cards() -> Vec<Value> {
             "summary": "resumo bulk",
             "status": "Done",
             "release": "R1",
+            "track": "Portfolio",
+            "demo_link": null,
+            "project_ref": null
+        }),
+        json!({
+            "id": "s21",
+            "idea_number": 21,
+            "title": "API REST TLPP",
+            "summary": "resumo trilha",
+            "status": "Planned",
+            "release": "R2",
+            "track": "Protheus",
             "demo_link": null,
             "project_ref": null
         }),
@@ -482,7 +495,7 @@ async fn get_showcase_entry(
         state.showcase_auth_violation.store(true, Ordering::SeqCst);
     }
     let idea = match raw_idea.trim().parse::<u8>() {
-        Ok(idea) if (1..=20).contains(&idea) => idea,
+        Ok(idea) if (1..=24).contains(&idea) => idea,
         _ => return error_response(StatusCode::BAD_REQUEST, &["invalid idea number"]),
     };
     match idea {
@@ -495,6 +508,7 @@ async fn get_showcase_entry(
                 "summary": "resumo gateway",
                 "status": "Planned",
                 "release": "Mvp",
+                "track": "Portfolio",
                 "demo_link": "https://demo.example.com",
                 "readme_md": "# Gateway\nPor que...",
                 "project_ref": "p1"
@@ -510,8 +524,25 @@ async fn get_showcase_entry(
                 "summary": "resumo bulk",
                 "status": "Done",
                 "release": "R1",
+                "track": "Portfolio",
                 "demo_link": null,
                 "readme_md": "# Bulk\nPor que...",
+                "project_ref": null
+            })),
+        )
+            .into_response(),
+        21 => (
+            StatusCode::OK,
+            Json(json!({
+                "id": "s21",
+                "idea_number": 21,
+                "title": "API REST TLPP",
+                "summary": "resumo trilha",
+                "status": "Planned",
+                "release": "R2",
+                "track": "Protheus",
+                "demo_link": null,
+                "readme_md": "# API REST TLPP\nPor que...",
                 "project_ref": null
             })),
         )
@@ -811,15 +842,19 @@ async fn showcase_is_public_filters_details_and_maps_errors() {
 
     let page = services
         .list_showcase
-        .execute(None, None, 1, 20)
+        .execute(None, None, 1, 24)
         .await
         .unwrap();
-    assert_eq!(page.total, 2);
-    assert_eq!(page.items.len(), 2);
+    assert_eq!(page.total, 3);
+    assert_eq!(page.items.len(), 3);
+    assert!(page
+        .items
+        .iter()
+        .any(|card| card.idea_number == 21 && card.track.as_deref() == Some("Protheus")));
 
     let filtered = services
         .list_showcase
-        .execute(Some("MVP"), Some("planned"), 1, 20)
+        .execute(Some("MVP"), Some("planned"), 1, 24)
         .await
         .unwrap();
     assert_eq!(filtered.items.len(), 1);
@@ -828,13 +863,23 @@ async fn showcase_is_public_filters_details_and_maps_errors() {
 
     let entry = services.get_showcase_entry.execute("1").await.unwrap();
     assert_eq!(entry.title, "Gateway");
+    assert_eq!(entry.track.as_deref(), Some("Portfolio"));
     assert_eq!(entry.readme_md, "# Gateway\nPor que...");
     assert_eq!(entry.demo_link.as_deref(), Some("https://demo.example.com"));
+
+    let track_entry = services.get_showcase_entry.execute("21").await.unwrap();
+    assert_eq!(track_entry.title, "API REST TLPP");
+    assert_eq!(track_entry.track.as_deref(), Some("Protheus"));
 
     let invalid = services.get_showcase_entry.execute("99").await.unwrap_err();
     assert_eq!(
         messages(&invalid),
-        vec!["Número de ideia inválido: use um valor entre 1 e 20."]
+        vec!["Número de ideia inválido: use um valor entre 1 e 24."]
+    );
+    let invalid_boundary = services.get_showcase_entry.execute("25").await.unwrap_err();
+    assert_eq!(
+        messages(&invalid_boundary),
+        vec!["Número de ideia inválido: use um valor entre 1 e 24."]
     );
 
     let not_found = services.get_showcase_entry.execute("3").await.unwrap_err();
