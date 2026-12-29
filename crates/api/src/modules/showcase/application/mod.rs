@@ -2,6 +2,7 @@
 
 pub mod dto;
 pub mod list_showcase;
+pub mod protheus_track;
 pub mod seed_showcase;
 pub mod update_showcase_entry;
 
@@ -51,7 +52,7 @@ pub(crate) fn is_database_error(errors: &DomainErrors) -> bool {
         .any(|error| error.message() == DATABASE_ERROR)
 }
 
-/// Parseia o path `{idea}` para `IdeaNumber` (1..=20).
+/// Parseia o path `{idea}` para `IdeaNumber` (1..=24).
 pub fn parse_idea_number(raw: &str) -> DomainResult<IdeaNumber> {
     IdeaNumber::parse(raw)
 }
@@ -93,6 +94,8 @@ mod tests {
     #[test]
     fn parse_idea_number_validates_range() {
         assert_eq!(parse_idea_number("20").unwrap().as_u8(), 20);
+        assert_eq!(parse_idea_number("24").unwrap().as_u8(), 24);
+        assert!(parse_idea_number("25").is_err());
         assert!(parse_idea_number("0").is_err());
         assert!(parse_idea_number("abc").is_err());
     }

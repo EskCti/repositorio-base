@@ -350,6 +350,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn editing_protheus_entry_preserves_track_and_ignores_unknown_track_field() {
+        let repo = Arc::new(FakeShowcaseEntryRepository::with_entry(sample_entry(21)));
+        let projects = Arc::new(FakeProjectLookupPort::new());
+        let input: ShowcaseEntryInDTO = serde_json::from_str(
+            r##"{"status":"InProgress","track":"Portfolio","readme_md":"# Trilha"}"##,
+        )
+        .unwrap();
+        let output = use_case(repo.clone(), projects)
+            .execute(IdeaNumber::try_new(21).unwrap(), input)
+            .await
+            .unwrap();
+        assert_eq!(output.track, "Protheus");
+        assert_eq!(output.status, "InProgress");
+        let persisted = repo
+            .find_by_idea_number(IdeaNumber::try_new(21).unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            persisted.track(),
+            crate::modules::showcase::domain::ShowcaseTrack::Protheus
+        );
+    }
+
+    #[tokio::test]
     async fn empty_status_and_demo_when_planned_are_noops() {
         let repo = Arc::new(FakeShowcaseEntryRepository::with_entry(sample_entry(1)));
         let projects = Arc::new(FakeProjectLookupPort::new());

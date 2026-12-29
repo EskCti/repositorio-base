@@ -91,24 +91,25 @@ async fn showcase_http_flow() -> Result<(), Box<dyn std::error::Error>> {
     };
     let app = api::router(state);
 
-    // --- Seed idempotente das 20 ideias ---
+    // --- Seed idempotente das 24 entradas (20 ideias + trilha Protheus) ---
     let repository: Arc<dyn ShowcaseEntryRepository> =
         Arc::new(ShowcaseSqlxRepository::new(pool.clone()));
     let seed = SeedShowcaseUseCase::new(repository);
-    assert_eq!(seed.execute().await.expect("seed"), 20);
-    assert_eq!(seed.execute().await.expect("seed"), 20);
+    assert_eq!(seed.execute().await.expect("seed"), 24);
+    assert_eq!(seed.execute().await.expect("seed"), 24);
     let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM showcase_entries")
         .fetch_one(&pool)
         .await?;
-    assert_eq!(total, 20);
+    assert_eq!(total, 24);
 
     // --- Leitura pública sem token ---
     let (status, page) = send(&app, request(Method::GET, "/api/showcase", None, None)).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(page["total"], 20);
+    assert_eq!(page["total"], 24);
     assert_eq!(page["page"], 1);
     assert_eq!(page["items"][0]["idea_number"], 1);
     assert_eq!(page["items"][0]["release"], "R1");
+    assert_eq!(page["items"][0]["track"], "Portfolio");
 
     let (status, filtered) = send(
         &app,
@@ -125,6 +126,28 @@ async fn showcase_http_flow() -> Result<(), Box<dyn std::error::Error>> {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    assert_eq!(filtered["total"], 24);
+
+    let (status, filtered) = send(
+        &app,
+        request(Method::GET, "/api/showcase?track=Protheus", None, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(filtered["total"], 4);
+    assert!(filtered["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .all(|item| item["track"] == "Protheus"
+            && (21..=24).contains(&item["idea_number"].as_u64().expect("idea"))));
+
+    let (status, filtered) = send(
+        &app,
+        request(Method::GET, "/api/showcase?track=Portfolio", None, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(filtered["total"], 20);
 
     let (status, _) = send(
@@ -133,15 +156,34 @@ async fn showcase_http_flow() -> Result<(), Box<dyn std::error::Error>> {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = send(
+        &app,
+        request(Method::GET, "/api/showcase?track=unknown", None, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["errors"].is_array());
 
     let (status, detail) = send(&app, request(Method::GET, "/api/showcase/1", None, None)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(detail["idea_number"], 1);
     assert_eq!(detail["status"], "Planned");
+    assert_eq!(detail["track"], "Portfolio");
+
+    let (status, detail) = send(&app, request(Method::GET, "/api/showcase/21", None, None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["idea_number"], 21);
+    assert_eq!(detail["title"], "API REST TLPP");
+    assert_eq!(detail["track"], "Protheus");
+
+    let (status, detail) = send(&app, request(Method::GET, "/api/showcase/24", None, None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["idea_number"], 24);
+    assert_eq!(detail["track"], "Protheus");
 
     let (status, _) = send(&app, request(Method::GET, "/api/showcase/0", None, None)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, _) = send(&app, request(Method::GET, "/api/showcase/21", None, None)).await;
+    let (status, _) = send(&app, request(Method::GET, "/api/showcase/25", None, None)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     // --- Edição exige Bearer JWT (DEC-018) ---
@@ -225,10 +267,49 @@ async fn showcase_http_flow() -> Result<(), Box<dyn std::error::Error>> {
     let (status, detail) = send(&app, request(Method::GET, "/api/showcase/1", None, None)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(detail["status"], "Done");
+    assert_eq!(detail["track"], "Portfolio");
     assert_eq!(
         detail["readme_md"],
         "# Por que esta arquitetura?\n\nGateway em Rust."
     );
+
+    // --- Edição/publicação de entrada da trilha preserva track ---
+    let (status, body) = send(
+        &app,
+        request(
+            Method::PUT,
+            "/api/showcase/21",
+            Some(&json!({
+                "status": "InProgress",
+                "track": "Portfolio",
+                "readme_md": "# Trilha Protheus"
+            })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "InProgress");
+    assert_eq!(body["track"], "Protheus");
+
+    let (status, body) = send(
+        &app,
+        request(
+            Method::PUT,
+            "/api/showcase/21",
+            Some(&json!({
+                "status": "Done",
+                "demo_link": "https://demo.example.com/protheus",
+                "readme_md": "# API REST TLPP\n\nContrato + ACL."
+            })),
+            Some(&token),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "Done");
+    assert_eq!(body["track"], "Protheus");
+    assert_eq!(body["demo_link"], "https://demo.example.com/protheus");
 
     // --- project_ref inválido → 400 ---
     let (status, body) = send(

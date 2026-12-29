@@ -5,12 +5,15 @@ use shared_kernel::{DomainErrors, DomainResult};
 
 use crate::modules::showcase::domain::ports::ShowcaseEntryRepository;
 use crate::modules::showcase::domain::{
-    IdeaNumber, IdeaSummary, IdeaTitle, ReleaseTag, ShowcaseEntry, ShowcaseEntryId,
+    IdeaNumber, IdeaSummary, IdeaTitle, ReleaseTag, ShowcaseEntry, ShowcaseEntryId, ShowcaseTrack,
 };
 
 use super::accumulate;
 
-/// Dataset versionado das 20 ideias (`seed/ideas.json`).
+/// Quantidade fixa de entradas versionadas (20 ideias + 4 passos da trilha Protheus).
+pub const SEED_ENTRY_COUNT: usize = 24;
+
+/// Dataset versionado das 24 entradas (`seed/ideas.json`).
 pub const DEFAULT_SEED_JSON: &str = include_str!("../../../../../../seed/ideas.json");
 
 #[derive(Debug, Deserialize)]
@@ -19,9 +22,10 @@ struct SeedEntryInput {
     title: String,
     summary: String,
     release: String,
+    track: String,
 }
 
-/// Seed idempotente das 20 ideias (upsert por `idea_number`).
+/// Seed idempotente das entradas do Showcase (upsert por `idea_number`).
 pub struct SeedShowcaseUseCase {
     entries: Arc<dyn ShowcaseEntryRepository>,
 }
@@ -49,9 +53,9 @@ fn parse_seed_dataset(raw: &str) -> DomainResult<Vec<ShowcaseEntry>> {
         .map_err(|error| DomainErrors::single(format!("invalid seed dataset: {error}")))?;
 
     let mut errors = DomainErrors::new();
-    if inputs.len() != 20 {
+    if inputs.len() != SEED_ENTRY_COUNT {
         errors.add(shared_kernel::DomainError::validation(
-            "seed dataset must contain exactly 20 ideas",
+            "seed dataset must contain exactly 24 entries",
         ));
     }
 
@@ -59,7 +63,7 @@ fn parse_seed_dataset(raw: &str) -> DomainResult<Vec<ShowcaseEntry>> {
     let mut entries = Vec::with_capacity(inputs.len());
 
     for input in inputs {
-        let idea_number = if (1..=20).contains(&input.idea_number) {
+        let idea_number = if (1..=24).contains(&input.idea_number) {
             let value = input.idea_number as u8;
             if !seen.insert(value) {
                 errors.add(shared_kernel::DomainError::validation(format!(
@@ -69,24 +73,40 @@ fn parse_seed_dataset(raw: &str) -> DomainResult<Vec<ShowcaseEntry>> {
             accumulate(IdeaNumber::try_new(value), &mut errors)
         } else {
             errors.add(shared_kernel::DomainError::validation(
-                "idea number must be between 1 and 20",
+                "idea number must be between 1 and 24",
             ));
             None
         };
         let title = accumulate(IdeaTitle::try_new(&input.title), &mut errors);
         let summary = accumulate(IdeaSummary::try_new(&input.summary), &mut errors);
         let release = accumulate(ReleaseTag::parse(&input.release), &mut errors);
+        let track = accumulate(ShowcaseTrack::parse(&input.track), &mut errors);
 
-        if let (Some(idea_number), Some(title), Some(summary), Some(release)) =
-            (idea_number, title, summary, release)
+        if let (Some(idea_number), Some(title), Some(summary), Some(release), Some(track)) =
+            (idea_number, title, summary, release, track)
         {
-            entries.push(ShowcaseEntry::create(
-                ShowcaseEntryId::new_v4(),
-                idea_number,
-                title,
-                summary,
-                release,
-            ));
+            if !track.matches_idea_number(idea_number) {
+                errors.add(shared_kernel::DomainError::validation(format!(
+                    "showcase track {} does not match idea number {}",
+                    track.as_str(),
+                    idea_number.as_u8()
+                )));
+                continue;
+            }
+            let entry = accumulate(
+                ShowcaseEntry::create(
+                    ShowcaseEntryId::new_v4(),
+                    idea_number,
+                    title,
+                    summary,
+                    release,
+                    track,
+                ),
+                &mut errors,
+            );
+            if let Some(entry) = entry {
+                entries.push(entry);
+            }
         }
     }
 
@@ -103,24 +123,52 @@ mod tests {
         entry_repository, sample_entry, FakeShowcaseEntryRepository,
     };
 
+    fn valid_dataset_with(mutate: impl FnOnce(&mut Vec<serde_json::Value>)) -> String {
+        let mut entries: Vec<serde_json::Value> = (1..=24)
+            .map(|idea| {
+                let track = if idea <= 20 { "Portfolio" } else { "Protheus" };
+                serde_json::json!({
+                    "idea_number": idea,
+                    "title": format!("Idea {idea}"),
+                    "summary": format!("summary {idea}"),
+                    "release": "R2",
+                    "track": track,
+                })
+            })
+            .collect();
+        mutate(&mut entries);
+        serde_json::to_string(&entries).unwrap()
+    }
+
     #[tokio::test]
-    async fn embedded_dataset_has_20_valid_ideas() {
+    async fn embedded_dataset_has_24_valid_entries() {
         let repo = Arc::new(FakeShowcaseEntryRepository::new());
         let use_case = SeedShowcaseUseCase::new(entry_repository(repo.clone()));
 
         let count = use_case.execute().await.unwrap();
-        assert_eq!(count, 20);
-        assert_eq!(repo.count(), 20);
-        assert!(repo
+        assert_eq!(count, 24);
+        assert_eq!(repo.count(), 24);
+        let first = repo
             .find_by_idea_number(IdeaNumber::try_new(1).unwrap())
             .await
             .unwrap()
-            .is_some());
-        assert!(repo
+            .unwrap();
+        assert_eq!(first.track(), ShowcaseTrack::Portfolio);
+        let last_portfolio = repo
             .find_by_idea_number(IdeaNumber::try_new(20).unwrap())
             .await
             .unwrap()
-            .is_some());
+            .unwrap();
+        assert_eq!(last_portfolio.track(), ShowcaseTrack::Portfolio);
+        for idea in 21..=24 {
+            let entry = repo
+                .find_by_idea_number(IdeaNumber::try_new(idea).unwrap())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(entry.track(), ShowcaseTrack::Protheus);
+            assert_eq!(entry.release(), ReleaseTag::R2);
+        }
     }
 
     #[tokio::test]
@@ -138,7 +186,7 @@ mod tests {
             .to_string();
         use_case.execute().await.unwrap();
 
-        assert_eq!(repo.count(), 20);
+        assert_eq!(repo.count(), 24);
         assert_eq!(
             repo.find_by_idea_number(IdeaNumber::try_new(1).unwrap())
                 .await
@@ -155,12 +203,11 @@ mod tests {
         let repo = Arc::new(FakeShowcaseEntryRepository::new());
         let use_case = SeedShowcaseUseCase::new(entry_repository(repo.clone()));
 
-        let dataset = r#"[
-            {"idea_number":1,"title":"One","summary":"","release":"Mvp"},
-            {"idea_number":1,"title":"One again","summary":"","release":"Mvp"},
-            {"idea_number":21,"title":"Out","summary":"","release":"R1"}
-        ]"#;
-        let errors = use_case.execute_dataset(dataset).await.unwrap_err();
+        let dataset = valid_dataset_with(|entries| {
+            entries[23]["idea_number"] = 1.into();
+            entries[22]["idea_number"] = 25.into();
+        });
+        let errors = use_case.execute_dataset(&dataset).await.unwrap_err();
         assert!(errors
             .as_slice()
             .iter()
@@ -168,17 +215,20 @@ mod tests {
         assert!(errors
             .as_slice()
             .iter()
-            .any(|error| error.message().contains("between 1 and 20")));
+            .any(|error| error.message().contains("between 1 and 24")));
         assert_eq!(repo.count(), 0);
     }
 
     #[tokio::test]
-    async fn rejects_invalid_release_and_wrong_count() {
+    async fn rejects_invalid_release_invalid_track_and_wrong_count() {
         let repo = Arc::new(FakeShowcaseEntryRepository::new());
         let use_case = SeedShowcaseUseCase::new(entry_repository(repo));
 
-        let dataset = r#"[{"idea_number":1,"title":"One","summary":"","release":"R9"}]"#;
-        let errors = use_case.execute_dataset(dataset).await.unwrap_err();
+        let dataset = valid_dataset_with(|entries| {
+            entries[0]["release"] = "R9".into();
+            entries[1]["track"] = "Unknown".into();
+        });
+        let errors = use_case.execute_dataset(&dataset).await.unwrap_err();
         assert!(errors
             .as_slice()
             .iter()
@@ -186,7 +236,31 @@ mod tests {
         assert!(errors
             .as_slice()
             .iter()
-            .any(|error| error.message().contains("20 ideas")));
+            .any(|error| error.message().contains("invalid showcase track")));
+
+        let wrong_count =
+            r#"[{"idea_number":1,"title":"One","summary":"","release":"Mvp","track":"Portfolio"}]"#;
+        let errors = use_case.execute_dataset(wrong_count).await.unwrap_err();
+        assert!(errors
+            .as_slice()
+            .iter()
+            .any(|error| error.message().contains("24 entries")));
+    }
+
+    #[tokio::test]
+    async fn rejects_track_that_does_not_match_idea_number() {
+        let repo = Arc::new(FakeShowcaseEntryRepository::new());
+        let use_case = SeedShowcaseUseCase::new(entry_repository(repo.clone()));
+
+        let dataset = valid_dataset_with(|entries| {
+            entries[20]["track"] = "Portfolio".into();
+        });
+        let errors = use_case.execute_dataset(&dataset).await.unwrap_err();
+        assert!(errors
+            .as_slice()
+            .iter()
+            .any(|error| error.message().contains("does not match idea number 21")));
+        assert_eq!(repo.count(), 0);
     }
 
     #[tokio::test]
@@ -195,9 +269,10 @@ mod tests {
         let use_case = SeedShowcaseUseCase::new(entry_repository(repo));
 
         let long_summary = "a".repeat(501);
-        let dataset = format!(
-            r#"[{{"idea_number":1,"title":" ","summary":"{long_summary}","release":"Mvp"}}]"#
-        );
+        let dataset = valid_dataset_with(|entries| {
+            entries[0]["title"] = " ".into();
+            entries[1]["summary"] = long_summary.into();
+        });
         let errors = use_case.execute_dataset(&dataset).await.unwrap_err();
         assert!(errors
             .as_slice()
@@ -210,7 +285,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rejects_invalid_json() {
+    async fn rejects_blank_release_and_invalid_json() {
         let repo = Arc::new(FakeShowcaseEntryRepository::new());
         let use_case = SeedShowcaseUseCase::new(entry_repository(repo));
         let errors = use_case.execute_dataset("not-json").await.unwrap_err();
@@ -227,6 +302,7 @@ mod tests {
         let use_case = SeedShowcaseUseCase::new(entry_repository(repo.clone()));
 
         use_case.execute().await.unwrap();
+        assert_eq!(repo.count(), 24);
         let after = repo
             .find_by_idea_number(IdeaNumber::try_new(1).unwrap())
             .await
@@ -234,5 +310,39 @@ mod tests {
             .unwrap();
         assert_eq!(after.id(), existing.id());
         assert_eq!(after.status(), existing.status());
+        assert_eq!(after.track(), ShowcaseTrack::Portfolio);
+    }
+
+    #[tokio::test]
+    async fn seed_creates_protheus_entries_on_base_with_only_20() {
+        let repo = Arc::new(FakeShowcaseEntryRepository::new());
+        for idea in 1..=20 {
+            repo.insert(sample_entry(idea));
+        }
+        let original_id = repo
+            .find_by_idea_number(IdeaNumber::try_new(1).unwrap())
+            .await
+            .unwrap()
+            .unwrap()
+            .id()
+            .to_string();
+        let use_case = SeedShowcaseUseCase::new(entry_repository(repo.clone()));
+
+        use_case.execute().await.unwrap();
+        assert_eq!(repo.count(), 24);
+        let preserved = repo
+            .find_by_idea_number(IdeaNumber::try_new(1).unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(preserved.id().to_string(), original_id);
+        for idea in 21..=24 {
+            let created = repo
+                .find_by_idea_number(IdeaNumber::try_new(idea).unwrap())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(created.track(), ShowcaseTrack::Protheus);
+        }
     }
 }

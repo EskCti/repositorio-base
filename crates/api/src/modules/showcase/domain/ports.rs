@@ -2,8 +2,9 @@ use async_trait::async_trait;
 use shared_kernel::DomainResult;
 use uuid::Uuid;
 
+use super::protheus_track::ProtheusProofSnapshot;
 use super::showcase_entry::ShowcaseEntry;
-use super::value_objects::{IdeaNumber, ReleaseTag, ShowcaseStatus};
+use super::value_objects::{IdeaNumber, ReleaseTag, ShowcaseStatus, ShowcaseTrack};
 
 /// Porta de persistência do aggregate `ShowcaseEntry`.
 #[async_trait]
@@ -44,6 +45,7 @@ impl<T> Page<T> {
 pub struct ShowcaseFilter {
     pub release: Option<ReleaseTag>,
     pub status: Option<ShowcaseStatus>,
+    pub track: Option<ShowcaseTrack>,
 }
 
 /// Projeção de card da galeria.
@@ -55,6 +57,7 @@ pub struct ShowcaseCard {
     pub summary: String,
     pub status: ShowcaseStatus,
     pub release: ReleaseTag,
+    pub track: ShowcaseTrack,
     pub demo_link: Option<String>,
     pub project_ref: Option<Uuid>,
 }
@@ -68,9 +71,16 @@ pub struct ShowcaseDetail {
     pub summary: String,
     pub status: ShowcaseStatus,
     pub release: ReleaseTag,
+    pub track: ShowcaseTrack,
     pub demo_link: Option<String>,
     pub readme_md: String,
     pub project_ref: Option<Uuid>,
+}
+
+/// Porta da prova viva da trilha Modernização Protheus (ACL ao mock).
+#[async_trait]
+pub trait ProtheusTrackProofPort: Send + Sync {
+    async fn fetch_proof(&self) -> DomainResult<ProtheusProofSnapshot>;
 }
 
 /// Porta de leitura (CQRS) do Showcase.

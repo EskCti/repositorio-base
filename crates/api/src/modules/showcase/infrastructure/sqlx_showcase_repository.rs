@@ -8,7 +8,7 @@ use crate::modules::catalog::domain::ProjectId;
 use crate::modules::showcase::domain::ports::ShowcaseEntryRepository;
 use crate::modules::showcase::domain::{
     DemoLink, IdeaNumber, IdeaSummary, IdeaTitle, ProjectRef, ReadmeMarkdown, ReleaseTag,
-    ShowcaseEntry, ShowcaseEntryId, ShowcaseStatus,
+    ShowcaseEntry, ShowcaseEntryId, ShowcaseStatus, ShowcaseTrack,
 };
 
 /// Adapter sqlx do aggregate `ShowcaseEntry`.
@@ -31,6 +31,7 @@ struct ShowcaseEntryRow {
     summary: String,
     status: String,
     release: String,
+    track: String,
     demo_link: Option<String>,
     readme_md: String,
     project_ref: Option<Uuid>,
@@ -53,6 +54,7 @@ impl ShowcaseEntryRow {
             IdeaSummary::try_new(&self.summary)?,
             ShowcaseStatus::parse(&self.status)?,
             ReleaseTag::parse(&self.release)?,
+            ShowcaseTrack::parse(&self.track)?,
             demo_link,
             ReadmeMarkdown::try_new(&self.readme_md)?,
             project_ref,
@@ -66,7 +68,7 @@ fn db_error(error: sqlx::Error) -> DomainErrors {
 }
 
 const SELECT_COLUMNS: &str = r#"
-    id, idea_number, title, summary, status, release, demo_link, readme_md, project_ref
+    id, idea_number, title, summary, status, release, track, demo_link, readme_md, project_ref
 "#;
 
 #[async_trait]
@@ -75,8 +77,8 @@ impl ShowcaseEntryRepository for ShowcaseSqlxRepository {
         sqlx::query(
             r#"
             INSERT INTO showcase_entries
-                (id, idea_number, title, summary, status, release, demo_link, readme_md, project_ref)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                (id, idea_number, title, summary, status, release, track, demo_link, readme_md, project_ref)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             ON CONFLICT (id) DO UPDATE SET
                 title = EXCLUDED.title,
                 summary = EXCLUDED.summary,
@@ -94,6 +96,7 @@ impl ShowcaseEntryRepository for ShowcaseSqlxRepository {
         .bind(entry.summary().as_str())
         .bind(entry.status().as_str())
         .bind(entry.release().as_str())
+        .bind(entry.track().as_str())
         .bind(entry.demo_link().map(|link| link.as_str()))
         .bind(entry.readme_md().as_str())
         .bind(entry.project_ref().project_id().map(|id| *id.as_uuid()))
@@ -141,8 +144,8 @@ impl ShowcaseEntryRepository for ShowcaseSqlxRepository {
             sqlx::query(
                 r#"
                 INSERT INTO showcase_entries
-                    (id, idea_number, title, summary, status, release, demo_link, readme_md, project_ref)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    (id, idea_number, title, summary, status, release, track, demo_link, readme_md, project_ref)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
                 ON CONFLICT (idea_number) DO UPDATE SET
                     title = EXCLUDED.title,
                     summary = EXCLUDED.summary,
@@ -156,6 +159,7 @@ impl ShowcaseEntryRepository for ShowcaseSqlxRepository {
             .bind(entry.summary().as_str())
             .bind(entry.status().as_str())
             .bind(entry.release().as_str())
+            .bind(entry.track().as_str())
             .bind(entry.demo_link().map(|link| link.as_str()))
             .bind(entry.readme_md().as_str())
             .bind(entry.project_ref().project_id().map(|id| *id.as_uuid()))
@@ -179,6 +183,7 @@ mod tests {
             summary: "summary".into(),
             status: status.into(),
             release: "R1".into(),
+            track: "Portfolio".into(),
             demo_link: None,
             readme_md: String::new(),
             project_ref: None,
@@ -192,6 +197,7 @@ mod tests {
         assert_eq!(entry.title().as_str(), "API Gateway");
         assert_eq!(entry.status(), ShowcaseStatus::InProgress);
         assert_eq!(entry.release(), ReleaseTag::R1);
+        assert_eq!(entry.track(), ShowcaseTrack::Portfolio);
         assert!(entry.project_ref().is_none());
     }
 
@@ -220,8 +226,25 @@ mod tests {
 
         assert!(row("Done").to_domain().is_err());
 
-        let mut invalid_idea = row("Planned");
-        invalid_idea.idea_number = 21;
-        assert!(invalid_idea.to_domain().is_err());
+        let mut invalid_track = row("Planned");
+        invalid_track.track = "Unknown".into();
+        assert!(invalid_track.to_domain().is_err());
+
+        let mut mismatched_track = row("Planned");
+        mismatched_track.idea_number = 21;
+        assert!(mismatched_track.to_domain().is_err());
+
+        let mut out_of_range = row("Planned");
+        out_of_range.idea_number = 25;
+        assert!(out_of_range.to_domain().is_err());
+
+        let mut protheus = row("Planned");
+        protheus.idea_number = 21;
+        protheus.track = "Protheus".into();
+        protheus.release = "R2".into();
+        assert_eq!(
+            protheus.to_domain().unwrap().track(),
+            ShowcaseTrack::Protheus
+        );
     }
 }
