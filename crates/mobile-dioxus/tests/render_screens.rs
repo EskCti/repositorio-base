@@ -484,6 +484,7 @@ fn sample_card() -> ShowcaseCard {
         summary: "resumo".into(),
         status: "Planned".into(),
         release: "Mvp".into(),
+        track: Some("Portfolio".into()),
         demo_link: None,
         project_ref: None,
     }
@@ -557,6 +558,7 @@ fn sample_entry() -> ShowcaseEntry {
         summary: "resumo".into(),
         status: "Done".into(),
         release: "R1".into(),
+        track: Some("Protheus".into()),
         demo_link: Some("https://demo.example.com".into()),
         readme_md: "# Por que esta arquitetura?".into(),
         project_ref: None,
@@ -600,7 +602,7 @@ fn render_showcase_detail(
 fn showcase_detail_renders_readme_link_loading_and_invalid_idea() {
     let html = render_showcase_detail(Some(sample_entry()), false, vec![]);
     assert!(html.contains("#1 Gateway"));
-    assert!(html.contains("R1 · Done"));
+    assert!(html.contains("R1 · Done · Protheus"));
     assert!(html.contains("Por que esta arquitetura?"));
     assert!(html.contains("https://demo.example.com"));
     assert!(html.contains("Voltar à galeria"));
@@ -611,7 +613,7 @@ fn showcase_detail_renders_readme_link_loading_and_invalid_idea() {
     let errors = render_showcase_detail(
         None,
         false,
-        vec!["Número de ideia inválido: use um valor entre 1 e 20.".into()],
+        vec!["Número de ideia inválido: use um valor entre 1 e 24.".into()],
     );
     assert!(errors.contains("Número de ideia inválido"));
     assert!(errors.contains("Voltar à galeria"));

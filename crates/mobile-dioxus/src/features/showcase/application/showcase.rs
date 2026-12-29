@@ -168,7 +168,7 @@ mod tests {
         let err = use_case.execute("99").await.unwrap_err();
         assert_eq!(
             err.as_slice()[0].message(),
-            "Número de ideia inválido: use um valor entre 1 e 20."
+            "Número de ideia inválido: use um valor entre 1 e 24."
         );
         assert_eq!(gateway.entry_calls(), 1);
 

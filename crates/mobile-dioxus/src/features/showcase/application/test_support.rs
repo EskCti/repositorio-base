@@ -24,6 +24,7 @@ pub fn sample_card() -> ShowcaseCard {
         summary: "resumo".into(),
         status: "Planned".into(),
         release: "Mvp".into(),
+        track: Some("Portfolio".into()),
         demo_link: None,
         project_ref: None,
     }
@@ -37,6 +38,7 @@ pub fn sample_entry() -> ShowcaseEntry {
         summary: "resumo".into(),
         status: "Planned".into(),
         release: "Mvp".into(),
+        track: Some("Portfolio".into()),
         demo_link: Some("https://demo.example.com".into()),
         readme_md: "# Why".into(),
         project_ref: Some("p1".into()),

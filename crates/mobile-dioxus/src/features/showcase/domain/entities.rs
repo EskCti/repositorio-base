@@ -6,6 +6,7 @@ pub struct ShowcaseCard {
     pub summary: String,
     pub status: String,
     pub release: String,
+    pub track: Option<String>,
     pub demo_link: Option<String>,
     pub project_ref: Option<String>,
 }
@@ -18,6 +19,7 @@ pub struct ShowcaseEntry {
     pub summary: String,
     pub status: String,
     pub release: String,
+    pub track: Option<String>,
     pub demo_link: Option<String>,
     pub readme_md: String,
     pub project_ref: Option<String>,

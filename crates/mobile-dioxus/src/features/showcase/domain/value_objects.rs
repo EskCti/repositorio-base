@@ -3,17 +3,17 @@ use shared_kernel::{DomainErrors, DomainResult, ValueObject};
 pub const SHOWCASE_RELEASES: [&str; 5] = ["Mvp", "R1", "R2", "R3", "R4"];
 pub const SHOWCASE_STATUSES: [&str; 3] = ["Planned", "InProgress", "Done"];
 
-/// Número da ideia no intervalo 1..=20.
+/// Número da ideia no intervalo 1..=24 (20 ideias + 4 passos da trilha Protheus).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct IdeaNumber(u8);
 
 impl IdeaNumber {
     pub fn try_new(value: u8) -> DomainResult<Self> {
-        if (1..=20).contains(&value) {
+        if (1..=24).contains(&value) {
             Ok(Self(value))
         } else {
             Err(DomainErrors::single(
-                "Número de ideia inválido: use um valor entre 1 e 20.",
+                "Número de ideia inválido: use um valor entre 1 e 24.",
             ))
         }
     }
@@ -24,7 +24,7 @@ impl IdeaNumber {
             return Err(DomainErrors::single("Informe o número da ideia."));
         }
         let value = trimmed.parse::<u8>().map_err(|_| {
-            DomainErrors::single("Número de ideia inválido: use um valor entre 1 e 20.")
+            DomainErrors::single("Número de ideia inválido: use um valor entre 1 e 24.")
         })?;
         Self::try_new(value)
     }
@@ -70,17 +70,24 @@ mod tests {
     fn idea_number_validates_range_and_parses_text() {
         assert_eq!(IdeaNumber::try_new(1).unwrap().as_u8(), 1);
         assert_eq!(IdeaNumber::try_new(20).unwrap().as_u8(), 20);
+        assert_eq!(IdeaNumber::try_new(21).unwrap().as_u8(), 21);
+        assert_eq!(IdeaNumber::try_new(24).unwrap().as_u8(), 24);
         assert!(IdeaNumber::try_new(0).is_err());
-        assert!(IdeaNumber::try_new(21).is_err());
+        assert!(IdeaNumber::try_new(25).is_err());
 
         assert_eq!(IdeaNumber::try_parse(" 4 ").unwrap().as_u8(), 4);
+        assert_eq!(IdeaNumber::try_parse("21").unwrap().as_u8(), 21);
+        assert_eq!(IdeaNumber::try_parse("24").unwrap().as_u8(), 24);
         assert_eq!(
             IdeaNumber::try_parse("").unwrap_err().as_slice()[0].message(),
             "Informe o número da ideia."
         );
+        assert_eq!(
+            IdeaNumber::try_parse("25").unwrap_err().as_slice()[0].message(),
+            "Número de ideia inválido: use um valor entre 1 e 24."
+        );
         assert!(IdeaNumber::try_parse("abc").is_err());
         assert!(IdeaNumber::try_parse("0").is_err());
-        assert!(IdeaNumber::try_parse("21").is_err());
     }
 
     #[test]

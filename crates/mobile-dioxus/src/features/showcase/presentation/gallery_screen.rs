@@ -141,7 +141,7 @@ pub fn ShowcaseGalleryScreen() -> Element {
             };
             services
                 .list_showcase
-                .execute(release_opt, status_opt, page_value, 20)
+                .execute(release_opt, status_opt, page_value, 24)
                 .await
         }
     });
@@ -153,7 +153,7 @@ pub fn ShowcaseGalleryScreen() -> Element {
     };
 
     let (items, page_value, per_page, total, errors, loading) = match current {
-        None => (Vec::new(), page(), 20, 0, Vec::new(), true),
+        None => (Vec::new(), page(), 24, 0, Vec::new(), true),
         Some(Ok(data)) => (
             data.items,
             data.page,
@@ -162,7 +162,7 @@ pub fn ShowcaseGalleryScreen() -> Element {
             Vec::new(),
             false,
         ),
-        Some(Err(found)) => (Vec::new(), page(), 20, 0, error_messages(&found), false),
+        Some(Err(found)) => (Vec::new(), page(), 24, 0, error_messages(&found), false),
     };
     let has_next = i64::from(page_value) * i64::from(per_page) < total;
 

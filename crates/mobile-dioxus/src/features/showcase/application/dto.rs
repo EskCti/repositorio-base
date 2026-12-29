@@ -21,6 +21,8 @@ pub struct ShowcaseCardDTO {
     pub status: String,
     pub release: String,
     #[serde(default)]
+    pub track: Option<String>,
+    #[serde(default)]
     pub demo_link: Option<String>,
     #[serde(default)]
     pub project_ref: Option<String>,
@@ -45,6 +47,8 @@ pub struct ShowcaseEntryOutDTO {
     pub status: String,
     pub release: String,
     #[serde(default)]
+    pub track: Option<String>,
+    #[serde(default)]
     pub demo_link: Option<String>,
     #[serde(default)]
     pub readme_md: String,
@@ -61,6 +65,7 @@ impl From<&ShowcaseCardDTO> for ShowcaseCard {
             summary: dto.summary.clone(),
             status: dto.status.clone(),
             release: dto.release.clone(),
+            track: dto.track.clone(),
             demo_link: dto.demo_link.clone(),
             project_ref: dto.project_ref.clone(),
         }
@@ -87,6 +92,7 @@ impl From<&ShowcaseEntryOutDTO> for ShowcaseEntry {
             summary: dto.summary.clone(),
             status: dto.status.clone(),
             release: dto.release.clone(),
+            track: dto.track.clone(),
             demo_link: dto.demo_link.clone(),
             readme_md: dto.readme_md.clone(),
             project_ref: dto.project_ref.clone(),
@@ -101,34 +107,50 @@ mod tests {
     #[test]
     fn showcase_page_dto_deserializes_real_payload_and_maps() {
         let raw = r##"{
-            "items": [{
-                "id": "s1",
-                "idea_number": 1,
-                "title": "Gateway",
-                "summary": "resumo",
-                "status": "Planned",
-                "release": "Mvp",
-                "demo_link": "https://demo.example.com",
-                "project_ref": "p1"
-            }],
+            "items": [
+                {
+                    "id": "s1",
+                    "idea_number": 1,
+                    "title": "Gateway",
+                    "summary": "resumo",
+                    "status": "Planned",
+                    "release": "Mvp",
+                    "demo_link": "https://demo.example.com",
+                    "project_ref": "p1"
+                },
+                {
+                    "id": "s21",
+                    "idea_number": 21,
+                    "title": "API REST TLPP",
+                    "summary": "resumo trilha",
+                    "status": "Planned",
+                    "release": "R2",
+                    "track": "Protheus",
+                    "demo_link": null,
+                    "project_ref": null
+                }
+            ],
             "page": 1,
-            "per_page": 20,
-            "total": 20
+            "per_page": 24,
+            "total": 24
         }"##;
         let dto: ShowcasePageOutDTO = serde_json::from_str(raw).unwrap();
         let page = ShowcasePage::from(&dto);
         assert_eq!(page.page, 1);
-        assert_eq!(page.per_page, 20);
-        assert_eq!(page.total, 20);
+        assert_eq!(page.per_page, 24);
+        assert_eq!(page.total, 24);
         assert_eq!(page.items[0].idea_number, 1);
         assert_eq!(page.items[0].title, "Gateway");
         assert_eq!(page.items[0].status, "Planned");
         assert_eq!(page.items[0].release, "Mvp");
+        assert_eq!(page.items[0].track, None);
         assert_eq!(
             page.items[0].demo_link.as_deref(),
             Some("https://demo.example.com")
         );
         assert_eq!(page.items[0].project_ref.as_deref(), Some("p1"));
+        assert_eq!(page.items[1].idea_number, 21);
+        assert_eq!(page.items[1].track.as_deref(), Some("Protheus"));
 
         let empty: ShowcasePageOutDTO =
             serde_json::from_str(r#"{"page":1,"per_page":20,"total":0}"#).unwrap();
@@ -144,6 +166,7 @@ mod tests {
             "summary": "resumo",
             "status": "Done",
             "release": "R1",
+            "track": "Portfolio",
             "demo_link": null,
             "readme_md": "# Why",
             "project_ref": null
@@ -156,6 +179,7 @@ mod tests {
         assert_eq!(entry.summary, "resumo");
         assert_eq!(entry.status, "Done");
         assert_eq!(entry.release, "R1");
+        assert_eq!(entry.track.as_deref(), Some("Portfolio"));
         assert_eq!(entry.demo_link, None);
         assert_eq!(entry.readme_md, "# Why");
 
@@ -166,6 +190,16 @@ mod tests {
         assert_eq!(defaults.summary, "");
         assert_eq!(defaults.readme_md, "");
         assert_eq!(defaults.demo_link, None);
+        assert_eq!(defaults.track, None);
+
+        let track_entry: ShowcaseEntryOutDTO = serde_json::from_str(
+            r#"{"id":"s21","idea_number":21,"title":"API REST TLPP","status":"Planned","release":"R2","track":"Protheus"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            ShowcaseEntry::from(&track_entry).track.as_deref(),
+            Some("Protheus")
+        );
     }
 
     #[test]
