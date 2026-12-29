@@ -4,4 +4,6 @@ mod forms;
 mod models;
 
 pub use forms::{ShowcaseFilter, ShowcaseForm};
-pub use models::{ReleaseTag, ShowcaseCard, ShowcaseDetail, ShowcasePage, ShowcaseStatus};
+pub use models::{
+    ReleaseTag, ShowcaseCard, ShowcaseDetail, ShowcasePage, ShowcaseStatus, ShowcaseTrack,
+};

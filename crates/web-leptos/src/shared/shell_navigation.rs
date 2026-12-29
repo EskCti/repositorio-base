@@ -27,6 +27,10 @@ pub fn main_nav_items() -> Vec<NavItem> {
             href: "/showcase",
         },
         NavItem {
+            label: "Trilha Protheus",
+            href: "/protheus",
+        },
+        NavItem {
             label: "Processamento em Lote",
             href: "/bulk",
         },

@@ -17,6 +17,7 @@ use crate::features::identity::presentation::session_context::load_stored_sessio
 use crate::features::identity::presentation::session_context::SessionContext;
 use crate::features::observability::presentation::pages::ObservabilityPage;
 use crate::features::pdf::presentation::pages::PdfPage;
+use crate::features::protheus::presentation::pages::ProtheusTrackPage;
 use crate::features::showcase::presentation::pages::{
     ShowcaseDetailPage, ShowcaseEditPage, ShowcaseGalleryPage,
 };
@@ -64,6 +65,7 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/showcase") view=ShowcaseGalleryPage/>
                     <Route path=path!("/showcase/:idea") view=ShowcaseDetailPage/>
                     <Route path=path!("/showcase/:idea/edit") view=ShowcaseEditPage/>
+                    <Route path=path!("/protheus") view=ProtheusTrackPage/>
                     <Route path=path!("/bulk") view=BulkJobsPage/>
                     <Route path=path!("/bulk/:id") view=BulkJobDetailPage/>
                     <Route path=path!("/flags") view=FlagsPage/>
