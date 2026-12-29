@@ -6,6 +6,9 @@ credenciais reais. No MVP é *Separate Ways*; no R1 o Gateway consome via ACL. N
 também serve de demonstração viva da fronteira com o ERP (contrato, idempotência e erro
 fiscal simulado) para a trilha Modernização Protheus.
 
+> Documentação detalhada (endpoints, contratos, exemplos `curl` e integração):
+> [`README.md`](./README.md).
+
 ## Estado atual
 - `GET /mock/protheus/pedidos` — pedidos de venda (dados estáticos realistas).
 - `GET /mock/protheus/clientes` — clientes (dados estáticos realistas).
