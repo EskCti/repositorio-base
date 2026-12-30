@@ -1,13 +1,13 @@
-# User Stories — Portfolio Hub (MVP)
+# User Stories — Portfolio Hub (MVP + complemento EP-107)
 
-**Baseado em**: `docs/discovery/portfolio-base/requirements.md` (RF-001..RF-014, RN-001..RN-009) + `docs/modeling/portfolio-base/ddd-tactical-model.md`
+**Baseado em**: `docs/discovery/portfolio-base/requirements.md` (RF-001..RF-014, RN-001..RN-009) + `docs/discovery/ml-pricer/requirements.md` (RF-015..RF-023, RN-010..RN-019) + `docs/modeling/portfolio-base/ddd-tactical-model.md`
 **Perfil de entrega**: `docs/planning/portfolio-base/delivery-profile.md`
-**Data**: 2026-12-11
+**Data**: 2026-12-11 (MVP) · 2026-12-30 (complemento EP-107)
 **Formato**: T04 (Como/quero/para + Given/When/Then) · Fibonacci (1,2,3,5,8,13) · MoSCoW
-**Superfícies**: API + Web admin (Leptos) no MVP; Mobile (Dioxus) = **release futura (R1)**.
-**Total**: 24 stories
+**Superfícies**: API + Web admin (Leptos) no MVP e no EP-107; Mobile (Dioxus) = **release futura (R1)** e **fora do EP-107** (DEC-030).
+**Total**: **30 stories** = 24 do MVP + 6 do complemento (EP-107, US-050..US-055)
 
-> Convenção de IDs: `US-0xx` = Bootstrap (EP-000) · `US-1xx` = Identity (EP-001) · `US-2xx` = Catalog (EP-002) · `US-3xx` = Showcase (EP-003) · `US-4xx` = Enablers (EP-004).
+> Convenção de IDs: `US-0xx` = Bootstrap (EP-000) · `US-1xx` = Identity (EP-001) · `US-2xx` = Catalog (EP-002) · `US-3xx` = Showcase (EP-003) · `US-4xx` = Enablers (EP-004) · `US-5xx` = Precificador ML (EP-107, complemento).
 > `Bloqueada por` é um **grafo** (IDs ou `Nenhuma`). Personas conforme `stakeholders.md`: **dono** (Edson), **equipe**, **admin**, **recrutador/CTO**, **público**, **desenvolvedor**.
 
 ---
@@ -639,6 +639,204 @@
 
 ---
 
+## EP-107 — Precificador/Auditor Mercado Livre (BC-04 `ml-pricing`, Core — complemento MVP nº 1)
+
+> Baseado em `docs/discovery/ml-pricer/requirements.md` (RF-015..RF-023, RN-010..RN-019, RNF-016..RNF-025) e `docs/planning/plano-complemento-portfolio-hub.md`.
+> Critério de pronto do épico: **substituir a planilha de margens atual pela tela do Hub** na operação do dono.
+> Superfícies: **API + Web** (Mobile = **Não** — DEC-030). Hipóteses `[suposição]` (PEND-009..PEND-018) validadas no gate T10/T11 (`docs/discovery/ml-pricer/validation.md`).
+
+### US-050: VOs + aggregate `Offer` (gestão de ofertas/anúncios)
+
+**Épico**: EP-107
+**Como** dono/operador, **quero** cadastrar, editar, listar, detalhar e excluir ofertas com custo, tarifa, frete, preço, margem alvo e dados fiscais validados, **para que** a base do precificador reflita a operação real sem erro manual.
+
+**Prioridade**: Must
+**Estimativa**: 8
+**Ref**: RF-015, RF-021, RN-010, RN-014, RN-015, RN-019
+**Bloqueada por**: US-001, US-004, US-010
+
+**Critérios de Aceite**:
+- [ ] Dado a oferta do cenário A (custo 10000c, tarifa 0, frete 0, preço 12500c, alvo 2000 bps), quando crio, então `201` com oferta persistida e `code` normalizado (`trim`+maiúsculas).
+- [ ] Dado oferta com múltiplos campos inválidos (preço ≤ 0, margem > 100%, título vazio), quando crio, então `DomainErrors` acumula **todas** as violações e a API responde `400 {errors:[...]}` (RN-008/RN-014).
+- [ ] Dado `code` já existente, quando crio, então conflito `409` sem sobrescrever silenciosamente.
+- [ ] Dado dados fiscais vazios, quando salvo, então permanecem ausentes (`None`/`NULL`), sem default (RN-015).
+- [ ] Dado `NCM="123"`, `EAN="123"`, `CSOSN="12"` (cenário H), quando salvo, então 3 erros acumulados e nada é persistido.
+- [ ] Dado oferta com status `Inactive`, quando listo, então o status reflete a inativação (sem excluir).
+
+**Telas e fluxos (web)**:
+| Rota / tela | Persona | Ação | API | Form? |
+|---|---|---|---|---|
+| `/pricing/offers/new` | operador autenticado | criar oferta | `POST /api/pricing/offers` | Sim |
+| `/pricing/offers/{id}` | operador autenticado | detalhe/editar/excluir | `GET/PUT/DELETE /api/pricing/offers/{id}` | Sim |
+
+**Navegação**: item "Precificador" no shell; tudo sob `RequireAuth` (RN-018).
+**Entidades / use cases UI**: `OfferForm`/`OfferDetail` → `SaveOfferUseCase`/`DeleteOfferUseCase` via `IOfferApi`.
+
+**Telas e fluxos (mobile)** — *fora do MVP (DEC-030)*.
+
+---
+
+### US-051: Cálculo de "você recebe", lucro, margem e preço sugerido
+
+**Épico**: EP-107
+**Como** dono/operador, **quero** ver "você recebe", lucro, margem atual e preço sugerido de cada oferta e simular cenários, **para que** eu decida preço e atinja a margem alvo sem a planilha.
+
+**Prioridade**: Must
+**Estimativa**: 8
+**Ref**: RF-016, RF-017, RN-011, RN-012, RN-013
+**Bloqueada por**: US-050
+
+**Critérios de Aceite**:
+- [ ] Dado o cenário A (custo 10000c; tarifa 0; frete 0; preço 12500c; alvo 2000 bps), quando calculo, então recebe 12500c; lucro 2500c; margem 2000 bps; sugerido 12500c.
+- [ ] Dado o cenário B (custo 10000c; tarifa 1200 bps; frete 2000c; preço 20000c; alvo 2000 bps), quando calculo, então recebe 15600c; lucro 5600c; margem 2800 bps; sugerido 17647c (RN-013/tolerância 1 bp).
+- [ ] Dado o cenário C (tarifa fixa 400c; frete 1000c; custo 5000c; preço 7111c; alvo 1000 bps), quando calculo, então recebe 5711c; lucro 711c; margem 1000 bps; sugerido 7111c.
+- [ ] Dado o cenário D (tarifa 6000 bps + alvo 4000 bps), quando calculo, então erro de domínio na lista completa (`400 {errors}`), nunca `NaN`/infinito (RN-012).
+- [ ] Dado o cenário E (preço 13000c; custo 10000c; tarifa 1000 bps; frete 2000c), quando calculo, então lucro −300c e margem −231 bps.
+- [ ] Dado simulação via `POST /api/pricing/simulate`, quando executo, então o resultado é calculado e **nada é persistido**.
+- [ ] Dado revisão/teste das fórmulas, quando inspeciono, então não há `f64` em dinheiro/percentual (RN-010).
+
+**Telas e fluxos (web)**:
+| Rota / tela | Persona | Ação | API | Form? |
+|---|---|---|---|---|
+| `/pricing/offers/{id}` | operador autenticado | ver cálculo + simular | `GET /api/pricing/offers/{id}`, `POST /api/pricing/simulate` | Parcial (campos da oferta) |
+| `/pricing` | operador autenticado | ver margem atual/alvo/sugerido na lista | `GET /api/pricing/offers` | Não |
+
+**Navegação**: bloco de cálculo no detalhe; colunas de margem/sugerido no painel.
+**Entidades / use cases UI**: `PricingCalculation` → `SimulatePricingUseCase`/`GetOfferUseCase` via `IOfferApi`.
+
+**Telas e fluxos (mobile)** — *fora do MVP (DEC-030)*.
+
+---
+
+### US-052: Relatório de divergências de anúncio
+
+**Épico**: EP-107
+**Como** dono/operador, **quero** um relatório de divergências com severidade e filtros, **para que** eu priorize anúncios com prejuízo, margem abaixo do alvo, custo ausente ou dado fiscal ausente/inválido.
+
+**Prioridade**: Must
+**Estimativa**: 5
+**Ref**: RF-019, RN-016
+**Bloqueada por**: US-051
+
+**Critérios de Aceite**:
+- [ ] Dado o cenário E (lucro < 0), quando consulto divergências, então aparece `Loss` com severidade `Critical`.
+- [ ] Dado o cenário F (margem 1857 bps < alvo 2000 bps; gap 143 bps), quando consulto, então aparece `MarginBelowTarget` com severidade `Medium`; gap ≥ 500 bps → `High`.
+- [ ] Dado o cenário G (custo 0; sem NCM/EAN/CSOSN), quando consulto, então aparecem `MissingCost` (`Medium`) e `MissingTaxData` (`Low`).
+- [ ] Dado filtros `severity`/`kind` e paginação, quando aplico, então o relatório reflete os filtros com ordenação estável.
+- [ ] Dado oferta sem divergência, quando consulto o relatório, então ela não aparece.
+
+**Telas e fluxos (web)**:
+| Rota / tela | Persona | Ação | API | Form? |
+|---|---|---|---|---|
+| `/pricing/divergences` | operador autenticado | filtrar/listar divergências por severidade/tipo | `GET /api/pricing/divergences` | Não (filtros) |
+
+**Navegação**: link de cada divergência para `/pricing/offers/{id}`; item "Precificador" no shell.
+**Entidades / use cases UI**: `DivergenceReport`/`DivergenceItem` → `ListDivergencesUseCase` via `IDivergenceApi`.
+
+**Telas e fluxos (mobile)** — *fora do MVP (DEC-030)*.
+
+---
+
+### US-053: Importação assistida CSV com validação e relatório de rejeitadas
+
+**Épico**: EP-107
+**Como** dono/operador, **quero** importar minha planilha CSV de ofertas com validação linha a linha e relatório de erros, **para que** eu migre a operação sem digitar tudo e sem perder dados fiscais.
+
+**Prioridade**: Must
+**Estimativa**: 8
+**Ref**: RF-020, RF-021, RN-014, RN-015, RN-017
+**Bloqueada por**: US-050
+
+**Critérios de Aceite**:
+- [ ] Dado o CSV de amostra (`spreadsheet-analysis.md`), quando importo, então SKU-001/002/004 são aceitos (SKU-002/004 com divergência fiscal) e SKU-003 é rejeitado com 3 erros (`NCM`/`EAN`/`CSOSN`) (cenário H).
+- [ ] Dado o relatório de importação, quando consulto, então contém `totalRows`, `acceptedRows`, `rejectedRows`, `errors[{line, field, message}]`.
+- [ ] Dado linha inválida, quando importo, então ela não persiste parcialmente e todas as violações da linha são acumuladas (RN-014).
+- [ ] Dado `code` já existente, quando importo linha válida, então faço `upsert` por `code` `[suposição]` (RN-017/PEND-012).
+- [ ] Dado arquivo > `PRICING_IMPORT_MAX_BYTES`, quando importo, então `413`; linhas > `PRICING_IMPORT_MAX_ROWS` → `400` (RNF-020).
+- [ ] Dado cabeçalho ausente/inválido ou arquivo vazio, quando importo, então `400 {errors:[...]}`.
+- [ ] Dado a importação, quando inspeciono, então não há chamada de escrita ao Mercado Livre (RN-019).
+
+**Telas e fluxos (web)**:
+| Rota / tela | Persona | Ação | API | Form? |
+|---|---|---|---|---|
+| `/pricing/import` | operador autenticado | upload/colagem CSV + relatório de erros | `POST /api/pricing/import` | Sim (upload/colagem) |
+
+**Navegação**: link para `/pricing` após importação; relatório de erros na própria tela.
+**Entidades / use cases UI**: `ImportReport` → `ImportOffersUseCase` via `IImportApi`.
+
+**Telas e fluxos (mobile)** — *fora do MVP (DEC-030)*.
+
+---
+
+### US-054: API REST autenticada + OpenAPI + métricas do precificador
+
+**Épico**: EP-107
+**Como** cliente web/operador, **quero** endpoints autenticados com `{errors:[...]}`, OpenAPI e métricas, **para que** o precificador seja consumido com segurança, contrato claro e observabilidade.
+
+**Prioridade**: Must
+**Estimativa**: 8
+**Ref**: RF-018, RF-023, RN-018, RN-019, RNF-018, RNF-019, RNF-020, RNF-021
+**Bloqueada por**: US-050, US-051, US-052, US-053
+
+**Critérios de Aceite**:
+- [ ] Dado sem Bearer ou token inválido, quando chamo qualquer rota `/api/pricing/*`, então `401` (RNF-018/RN-018).
+- [ ] Dado `GET/POST /api/pricing/offers`, `GET/PUT/DELETE /api/pricing/offers/{id}`, `POST /api/pricing/simulate`, `POST /api/pricing/import`, `GET /api/pricing/divergences`, quando chamo autenticado, então os contratos respondem `200`/`201`/`204` e `404` para oferta inexistente.
+- [ ] Dado erro de validação/conflito/limite, quando ocorre, então `400`/`409`/`413` com `{errors:[...]}` (RN-008).
+- [ ] Dado `/docs`, quando consulto, então a tag `ml-pricing` lista todos os endpoints/schemas (RNF-019).
+- [ ] Dado `/metrics` e traces, quando exercito o BC, então há contadores `pricing_*` e spans `pricing_calculate`/`pricing_import` (RNF-021).
+- [ ] Dado o módulo, quando inspeciono, então não existe rota pública nem adapter de escrita no Mercado Livre (RN-019).
+
+**Telas e fluxos (web)**: N/A (contrato consumido por US-055).
+**Telas e fluxos (mobile)** — *fora do MVP (DEC-030)*.
+
+---
+
+### US-055: Web admin do precificador (painel, CRUD, importação, divergências)
+
+**Épico**: EP-107
+**Como** dono/operador, **quero** as telas do precificador no shell admin, **para que** eu substitua a planilha de margens no dia a dia.
+
+**Prioridade**: Must
+**Estimativa**: 13
+**Ref**: RF-022, RF-023, RN-008, RN-018, RNF-024
+**Bloqueada por**: US-054, US-014
+
+**Critérios de Aceite**:
+- [ ] Dado `/pricing`, quando abro autenticado, então vejo painel de margens com filtros, paginação e estado vazio com CTAs (importar/criar).
+- [ ] Dado `/pricing/offers/new` e `/pricing/offers/{id}`, quando salvo/edito/excluo/simulo, então o fluxo reflete a API e exibe cálculo e divergências.
+- [ ] Dado erro de domínio/HTTP, quando submeto, então a **lista completa** de `{errors:[...]}` é exibida (RN-008).
+- [ ] Dado `/pricing/import`, quando envio CSV, então vejo o relatório com linhas aceitas/rejeitadas e erros por linha/campo.
+- [ ] Dado `/pricing/divergences`, quando filtro por severidade/tipo, então a tabela reflete o filtro com link para o detalhe.
+- [ ] Dado o shell, quando autenticado, então vejo o item "Precificador" no menu; sem sessão → redirect `/login` (`RequireAuth`).
+- [ ] Dado auditoria de acessibilidade, quando avalio as telas críticas, então não há violações WCAG 2.2 AA críticas (labels, foco, contraste, não só cor) (RNF-024).
+- [ ] Dado o mobile, quando procuro telas do precificador, então não há (DEC-030).
+
+**Telas e fluxos (web)**:
+| Rota / tela | Persona | Ação | API | Form? |
+|---|---|---|---|---|
+| `/pricing` | operador autenticado | painel/lista de margens com filtros/paginação | `GET /api/pricing/offers` | Não |
+| `/pricing/offers/new` | operador autenticado | criar oferta | `POST /api/pricing/offers` | Sim |
+| `/pricing/offers/{id}` | operador autenticado | detalhe/edição/cálculo/simular/excluir | `GET/PUT/DELETE /api/pricing/offers/{id}`, `POST /api/pricing/simulate` | Sim |
+| `/pricing/import` | operador autenticado | importação assistida + relatório | `POST /api/pricing/import` | Sim |
+| `/pricing/divergences` | operador autenticado | relatório de divergências com severidade/filtros | `GET /api/pricing/divergences` | Não |
+
+**Navegação**: item "Precificador" no menu; sub-atalhos Painel/Nova oferta/Importar/Divergências; todas as rotas sob `RequireAuth`.
+**Entidades / use cases UI**: `OfferSummary`, `OfferDetail`, `OfferForm`, `PricingCalculation`, `DivergenceReport`, `ImportReport` → `ListOffersUseCase`, `GetOfferUseCase`, `SaveOfferUseCase`, `DeleteOfferUseCase`, `SimulatePricingUseCase`, `ImportOffersUseCase`, `ListDivergencesUseCase` via `IOfferApi`/`IImportApi`/`IDivergenceApi`.
+
+**Telas e fluxos (mobile)** — *fora do MVP (DEC-030)*.
+
+---
+
+### Fechamento EP-107
+
+- [ ] `test:unit`/`test:coverage`: ≥95% em domain+application do `ml_pricing` (`cargo llvm-cov`).
+- [ ] `test:e2e`: fluxo crítico login → importar/ criar → painel → detalhe/ cálculo → divergências; `401` sem token; `400/409/413` com `{errors:[...]}`; `import` com cenário H.
+- [ ] `quality:ci-verify`: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` verdes.
+- [ ] `quality:memory-leak`: `bash scripts/check-memory-rs.sh` sem findings críticos.
+- [ ] `docs`: `AGENTS.md` (API/web) e `backlog.md` atualizados; nenhuma planilha real/dado de fornecedor versionado (RNF-023).
+
+---
+
 ## Referência rápida de dependências (grafo)
 
 ```
@@ -661,4 +859,12 @@ US-000
 US-027 ← (US-021, US-022, US-023, US-025, US-026, US-014)
 US-040 ← (US-027, US-033, US-014)
 US-041 ← (US-000, US-004)
+
+# Complemento EP-107 (ml-pricing)
+US-050 ← (US-001, US-004, US-010)
+US-051 ← US-050
+US-052 ← US-051
+US-053 ← US-050
+US-054 ← (US-050, US-051, US-052, US-053)
+US-055 ← (US-054, US-014)
 ```

@@ -231,3 +231,65 @@
 - **Impactos:** índice único em `technologies.tag`; `Project` referencia `TechId`.
 - **Ações decorrentes:** migration com unique index; teste de duplicata.
 - **Aprovadores:** dono.
+
+---
+
+## 8. Complemento — EP-107 Precificador/Auditor Mercado Livre (MVP nº 1)
+
+**Baseado em**: `docs/discovery/ml-pricer/*` (RF-015..RF-023, RN-010..RN-019, RNF-016..RNF-025) + `stories.md` §EP-107
+**Data**: 2026-12-30
+**Método**: MoSCoW + Matriz Valor × Esforço × Risco × Urgência + quick wins + ROI relativo
+**Total**: **6 stories** (US-050..US-055) · **50 story points** (Fibonacci)
+**Critério de pronto**: substituir a planilha de margens atual pela tela do Hub na operação do dono.
+
+### 8.1 Classificação MoSCoW
+
+| ID | Story | MoSCoW | Justificativa |
+|---|---|---|---|
+| US-050 | VOs + aggregate `Offer` (gestão de ofertas) | **Must** | Base do BC-04; sem oferta validada não há cálculo/importação (RF-015/RN-009/010/014/015). |
+| US-051 | Cálculo de "você recebe", lucro, margem e preço sugerido | **Must** | Valor central do precificador (RF-016/017/RN-011/012/013). |
+| US-052 | Relatório de divergências de anúncio | **Must** | "Auditor" do produto; dor explícita da planilha (RF-019/RN-016). |
+| US-053 | Importação assistida CSV com relatório de rejeitadas | **Must** | Migrar a base atual sem digitação manual (RF-020/RN-017). |
+| US-054 | API REST autenticada + OpenAPI + métricas | **Must** | Contrato/segurança/telemetria do BC (RF-018/023, RNF-018/019/021). |
+| US-055 | Web admin do precificador (painel/CRUD/importação/divergências) | **Must** | Critério de pronto é a tela do Hub substituir a planilha (RF-022/RNF-024). |
+| — | Escrita/ajuste automático no ML, campanhas, publicação | **Won't (MVP)** | Fora do escopo explícito; v1 somente leitura/importação assistida (RN-019). |
+| — | API real do Mercado Livre / fornecedor / Protheus | **Won't (MVP)** | Sem contrato estável; porta futura só leitura (DEC-026). |
+| — | Impostos no cálculo | **Won't (MVP)** | Hipótese `[suposição]` fora do MVP (PEND-011); se entrar, T08/T09. |
+| — | Mobile Dioxus do precificador | **Won't (MVP)** | DEC-030; web cobre o critério de pronto. |
+| — | Multi-tenant/owner por usuário | **Won't (MVP)** | Acesso compartilhado `admin`/`member` (DEC-027/PEND-015). |
+| — | Vínculo ao Catalog | **Won't (MVP)** | Catalog Separate Ways; futura referência por ID (DEC-022/PEND-016). |
+| — | Exportação CSV/PDF no MVP | **Won't (MVP)** | `[suposição]` fora do MVP (PEND-016). |
+| — | Múltiplos custos por quantidade/faixa | **Won't (MVP)** | `[suposição]` custo único por oferta (PEND-012). |
+
+> **Should/Could no EP-107**: nenhuma story rebaixada — o escopo do MVP nº 1 já é enxuto e todas as 6 stories são necessárias para o critério de pronto.
+
+### 8.2 Matriz Valor × Esforço × Risco × Urgência
+
+**Escala**: Valor A(lto)/M(édio)/B(aixo) · Esforço = pontos Fibonacci · Risco A/M/B · Urgência A/M/B.
+
+| ID | Valor | Esforço | Risco | Urgência | MoSCoW | ROI (Valor/Esforço) |
+|---|---|---|---|---|---|---|
+| US-050 | A | 8 | M | A | Must | Médio-alto |
+| US-051 | A | 8 | M | A | Must | Médio-alto (regra central; risco de fórmula PEND-009) |
+| US-052 | A | 5 | B | M | Must | **Alto (quick win)** |
+| US-053 | A | 8 | M | A | Must | Médio-alto (risco de formato PEND-012) |
+| US-054 | A | 8 | M | A | Must | Médio-alto |
+| US-055 | A | 13 | M | M | Must | Médio (maior esforço do EP-107) |
+
+### 8.3 Quick wins e ordem de execução sugerida
+
+- **Quick win**: US-052 (Alto valor / 5 pts / Baixo risco) — depois de US-051.
+- **Grandes apostas**: US-050 (fundação), US-051 (fórmula), US-053 (importação), US-054 (API), US-055 (web).
+- **Ordem recomendada**: US-050 → US-051 → US-052 → US-053 → US-054 → US-055 (fechamento).
+- **Pré-requisito de gate**: PEND-009/010/012/018 (fórmulas/arredondamento/planilha) validadas no T10/T11 antes de US-051/US-053.
+
+### 8.4 Trade-offs e itens Won't (motivo)
+
+| Item | MoSCoW | Motivo |
+|---|---|---|
+| Escrita/ajuste automático/campanhas no ML | **Won't** | Fora do MVP; risco de API/credenciais; v1 somente leitura (RN-019). |
+| Impostos | **Won't** | Não citados no plano; `[suposição]` fora do MVP (PEND-011). |
+| Mobile | **Won't** | DEC-030; custo alto sem ganho para o critério de pronto. |
+| Multi-tenant/owner | **Won't** | Uso solo/equipe pequena; acesso compartilhado autenticado (DEC-027). |
+| Export CSV/PDF | **Won't** | O relatório é a própria tela; export fica para depois (PEND-016). |
+| Vínculo ao Catalog | **Won't** | Sem necessidade confirmada; Catalog Separate Ways (DEC-022). |

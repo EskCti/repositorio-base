@@ -1,8 +1,8 @@
-# Matriz de Rastreabilidade — Portfolio Hub (MVP)
+# Matriz de Rastreabilidade — Portfolio Hub (MVP + complemento EP-107)
 
-**Baseado em**: `docs/discovery/portfolio-base/requirements.md` (RF-001..RF-014, RN-001..RN-009), `nfr.md` (RNF-001..RNF-015), `stories.md`, `backlog.md`
-**Data**: 2026-12-11
-**Escopo**: Release 0 (Bootstrap) + Release 1 (MVP)
+**Baseado em**: `docs/discovery/portfolio-base/requirements.md` (RF-001..RF-014, RN-001..RN-009), `nfr.md` (RNF-001..RNF-015), `docs/discovery/ml-pricer/requirements.md` (RF-015..RF-023, RN-010..RN-019, RNF-016..RNF-025), `stories.md`, `backlog.md`
+**Data**: 2026-12-11 (MVP) · 2026-12-30 (EP-107)
+**Escopo**: Release 0 (Bootstrap) + Release 1 (MVP) + complemento EP-107 (`ml-pricing`)
 **Método**: forward (requisito → story → teste) e backward (teste → requisito)
 
 > **Testes** são referenciados pelo par `unit`/`e2e` mapeado às tasks `test:unit` / `test:e2e` de cada story no `backlog.md`.
@@ -127,3 +127,91 @@
 | Testes órfãos | — | 0 | — |
 
 **Veredito de rastreabilidade:** 🟢 RF e RN **sem órfãos**; RNF com 2 ressalvas (RNF-003 operacional, RNF-007 exclusão fora do escopo MVP) e 1 parcial (RNF-013 tratado no DoD de UI). Todas as 24 stories têm teste associado.
+
+---
+
+## 8. Complemento EP-107 — `ml-pricing` (rastreabilidade)
+
+**Baseado em**: `docs/discovery/ml-pricer/requirements.md`, `stories.md` §EP-107 (US-050..US-055), `backlog.md` §EP-107
+**Data**: 2026-12-30
+
+### 8.1 RF → Story → Teste
+
+| RF | Descrição | Objetivo | Story(ies) | Teste (unit / e2e) | Coberto? |
+|---|---|---|---|---|---|
+| RF-015 | CRUD/listagem de Oferta/Anúncio (custo, tarifa, frete, preço, margem alvo, fiscais, status) | Precificar/auditar | US-050, US-054, US-055 | unit VOs/`Offer`/use cases (US-050) · e2e CRUD 201/200/204/400/404/409 (US-054) | ✅ |
+| RF-016 | "Você recebe", lucro e margem atual (oferta e simulação) | Decidir preço | US-051, US-055 | unit `MarginCalculator` cenários A/B/C/E/F (US-051) · e2e simulação (US-054) | ✅ |
+| RF-017 | Preço sugerido + erro de inviabilidade | Decidir preço | US-051, US-055 | unit cenários A/B/C/E/F e erro D (US-051) · e2e simulação (US-054) | ✅ |
+| RF-018 | Listar/filtrar/paginar ofertas com visão de margens | Operar | US-051, US-054, US-055 | unit query (US-054) · e2e listagem/filtros (US-054) | ✅ |
+| RF-019 | Relatório de divergências com severidade e filtros | Auditar | US-052, US-055 | unit `DivergencePolicy` E/F/G (US-052) · e2e divergências (US-054) | ✅ |
+| RF-020 | Importação assistida CSV com validação e relatório de rejeitadas | Migrar planilha | US-053, US-055 | unit import/parser H (US-053) · e2e import 200/400/413 (US-054) | ✅ |
+| RF-021 | Dados fiscais da fonte (opcionais, sem default, validados) | Confiabilidade fiscal | US-050, US-053 | unit `TaxData`/`Ncm`/`Ean`/`Csosn` H (US-050) · e2e import (US-053) | ✅ |
+| RF-022 | Web admin do precificador (painel/CRUD/importação/divergências + shell) | Substituir planilha | US-055 | render/e2e web do fluxo crítico (US-055) | ✅ |
+| RF-023 | API autenticada + `{errors}` + OpenAPI + métricas/spans | Segurança/contrato | US-054 | e2e 401/`/docs`/`/metrics` (US-054) | ✅ |
+
+**Cobertura RF EP-107: 9/9 (100%) — 0 órfãos.**
+
+### 8.2 RN → Story → Teste
+
+| RN | Regra | Onde é garantida | Story(ies) | Teste (unit / e2e) | Coberto? |
+|---|---|---|---|---|---|
+| RN-010 | Dinheiro em centavos `i64` + bps `u32`; sem `f64` | VOs `Money`/`BasisPoints` + `MarginCalculator` | US-050, US-051 | unit VO/service (US-050/051) · revisão (US-051) | ✅ |
+| RN-011 | "Você recebe"/lucro/margem (`[suposição]`) | `MarginCalculator` | US-051 | unit cenários A/B/C/E/F (US-051) | ✅ |
+| RN-012 | Preço sugerido + erro de denominador ≤ 0 (`[suposição]`) | `MarginCalculator::suggested_price` | US-051 | unit cenários A/B/C/E/F/D (US-051) · e2e 400 (US-054) | ✅ |
+| RN-013 | Arredondamento half-up determinístico (`[suposição]`) | `MarginCalculator` | US-051 | unit/property B/C (US-051) | ✅ |
+| RN-014 | Validação acumulada (`DomainErrors`, RN-008 global) | VOs/`Offer`/importação/controllers | US-050, US-053, US-054 | unit H (US-050) · e2e `{errors}` (US-054) | ✅ |
+| RN-015 | Dados fiscais sempre da fonte, sem default | `TaxData`/VOs/`DivergencePolicy` | US-050, US-052, US-053 | unit G/H (US-050/052) · e2e import H (US-053) | ✅ |
+| RN-016 | Critérios/severidade de divergência (`[suposição]`) | `DivergencePolicy` | US-052 | unit E/F/G (US-052) · e2e filtros (US-054) | ✅ |
+| RN-017 | Importação assistida somente leitura; upsert; relatório | `ImportOffersUseCase` + `OfferImportPort` | US-053 | unit H/upsert (US-053) · e2e import (US-054) | ✅ |
+| RN-018 | Acesso autenticado compartilhado (`admin`/`member`) | `AuthUser` + handlers/use cases | US-050, US-054, US-055 | e2e 401 (US-054) · guard web (US-055) | ✅ |
+| RN-019 | Limite do MVP (somente leitura ML) | Escopo/portas (sem adapter de escrita) | US-050, US-053, US-054 | revisão + testes (US-053/054) | ✅ |
+
+**Cobertura RN EP-107: 10/10 (100%) — 0 órfãos.**
+
+### 8.3 RNF → Story/Tarefa → Verificação
+
+| RNF | Métrica/Alvo | Story/Tarefa | Verificação | Status |
+|---|---|---|---|---|
+| RNF-016 | p95 listagem/simulação < 200 ms (local, 10k) | US-051, US-054 | benchmark/criterion ou k6 | ✅ (a validar na implementação) |
+| RNF-017 | cobertura domain+app ≥ 95% | Fechamento EP-107 | `cargo llvm-cov` | ✅ |
+| RNF-018 | 100% rotas protegidas; 401 sem token/inválido | US-054, US-055 | e2e autorização | ✅ |
+| RNF-019 | OpenAPI `/docs` com tag `ml-pricing` e 100% endpoints/schemas | US-054 | e2e `/docs` + inspeção JSON | ✅ |
+| RNF-020 | Limites de importação (`PRICING_IMPORT_MAX_BYTES` → 413; `ROWS` → 400) | US-053, US-054 | e2e arquivo/linhas acima do limite | ✅ |
+| RNF-021 | Spans `pricing_calculate`/`pricing_import` + contadores `pricing_*` | US-054 | inspeção `/metrics` + tracing | ✅ |
+| RNF-022 | `fmt` + `clippy -D warnings`; 0 violações de fronteira | Fechamento EP-107 / US-054 | CI + revisão | ✅ |
+| RNF-023 | 0 planilha/dado real versionado; fixtures sintéticas | US-053, Fechamento | revisão + `gitleaks` | ✅ |
+| RNF-024 | WCAG 2.2 AA nas telas do precificador | US-055 | auditoria/checklist no DoD de UI | ✅ (checklist no DoD) |
+| RNF-025 | Memory-check sem findings críticos | Fechamento EP-107 | `scripts/check-memory-rs.sh` | ✅ |
+
+### 8.4 Backward — teste órfão (EP-107)
+
+| Teste | Origem | Órfão? |
+|---|---|---|
+| unit VOs/`Offer` (US-050) | RF-015/RN-010/014/015 | Não |
+| unit `MarginCalculator` A–F (US-051) | RF-016/017/RN-011/012/013 | Não |
+| unit `DivergencePolicy` E/F/G (US-052) | RF-019/RN-016 | Não |
+| unit importação/upsert H (US-053) | RF-020/021/RN-014/015/017 | Não |
+| e2e API CRUD/simulate/import/divergences (US-054) | RF-015..023/RN-018 | Não |
+| e2e web fluxo crítico (US-055) | RF-022/RNF-024 | Não |
+
+**Nenhum teste órfão** no planejamento do EP-107.
+
+### 8.5 Órfãos e lacunas (EP-107)
+
+| Item | Tipo | Situação | Recomendação |
+|---|---|---|---|
+| PEND-009..PEND-018 | Hipóteses de regra/escopo | Não são requisitos órfãos: cada uma tem requisito relacionado, responsável, marco e próxima ação | Validar no gate T10/T11 (`docs/discovery/ml-pricer/validation.md`) antes de `ep-107-ml-pricer` |
+| RNF-024 (WCAG 2.2 AA) | RNF de UI | Critério explícito nas tasks de UI do EP-107 (checklist WCAG no DoD) | Manter no DoD de `interface:page`/`form-web` |
+| RNF-016 (performance) | RNF de performance | Depende de implementação | Medir com benchmark/k6 no fechamento do EP-107 |
+
+### 8.6 Relatório de cobertura (EP-107)
+
+| Categoria | Total | Cobertos | Cobertura |
+|---|---|---|---|
+| RF (RF-015..RF-023) | 9 | 9 | **100%** |
+| RN (RN-010..RN-019) | 10 | 10 | **100%** |
+| RNF (RNF-016..RNF-025) | 10 | 10 mapeados | **100% mapeada** (1 a medir na implementação; 1 no DoD de UI) |
+| Stories com teste associado | 6 | 6 | **100%** |
+| Testes órfãos | — | 0 | — |
+
+**Veredito de rastreabilidade (EP-107):** 🟢 RF-015..RF-023 e RN-010..RN-019 **sem órfãos**; RNF-016..RNF-025 todos mapeados a story/tarefa/verificação; 6/6 stories com teste associado.

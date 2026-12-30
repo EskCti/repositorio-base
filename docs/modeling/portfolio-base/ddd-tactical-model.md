@@ -2,18 +2,19 @@
 
 > Fase 1 (DDD) · Complementa `ddd-strategic-model.md`.
 > Domínio canônico (VOs, entities, aggregates, invariantes, regras) fica **no backend Rust**. As seções de apresentação descrevem apenas UI (DTO espelho + use cases de UI) — **sem duplicar regra de negócio no cliente**.
-> Regras de negócio em formato T05 (§7). Mapa de cobertura RN-001..RN-009 no §7.1.
-> Skills Rust mapeadas por artefato no §8.
+> Regras de negócio em formato T05 (§8). Mapa de cobertura RN-001..RN-009 e RN-010..RN-019 no §8.1.
+> Skills Rust mapeadas por artefato no §9.
 
 Sumário:
 1. [BC-01 Catalog](#bc-01-catalog-core)
 2. [BC-02 Showcase](#bc-02-showcase-supporting)
 3. [BC-03 Identity](#bc-03-identity-generic)
-4. [Enablers (Docs / Observability / Auth guard)](#4-enablers-docs--observability--auth-guard)
-5. [Artefatos de aplicação por BC](#5-artefatos-de-aplicação-por-bc)
-6. [Eventos de domínio (consolidado)](#6-eventos-de-domínio-consolidado)
-7. [Regras de negócio (T05) + cobertura RN](#7-regras-de-negócio-t05--cobertura-rn)
-8. [Mapeamento artefato → skill Rust](#8-mapeamento-artefato--skill-rust)
+4. [BC-04 ml-pricing](#bc-04-ml-pricing-core--produto-precificador)
+5. [Enablers (Docs / Observability / Auth guard)](#5-enablers-docs--observability--auth-guard)
+6. [Artefatos de aplicação por BC](#6-artefatos-de-aplicação-por-bc)
+7. [Eventos de domínio (consolidado)](#7-eventos-de-domínio-consolidado)
+8. [Regras de negócio (T05) + cobertura RN](#8-regras-de-negócio-t05--cobertura-rn)
+9. [Mapeamento artefato → skill Rust](#9-mapeamento-artefato--skill-rust)
 
 ---
 
@@ -377,31 +378,140 @@ Sumário:
 
 ---
 
-## 4. Enablers (Docs / Observability / Auth guard)
+## BC-04 ml-pricing (Core — produto precificador)
+
+> Subdomínio SD-07 · Módulo `crates/api/src/modules/ml_pricing` · Aggregate root: `Offer` · Rota `/api/pricing` · Web `features/ml-pricing` (EP-107, complemento MVP nº 1).
+> Fontes: `docs/discovery/ml-pricer/{requirements,ddd-analysis,domain-model,screens}.md`. Fórmulas/limiares marcados `[suposição]` (PEND-009..PEND-018) — validar no gate T10/T11 antes de `ep-107-ml-pricer`.
+
+### 4.1 Value Objects
+
+| VO | Campos | Validação / Normalização | Invariante / Exemplo |
+|---|---|---|---|
+| `OfferId` | UUID | wrapper | — |
+| `OfferCode` | `String` | trim + maiúsculas `[suposição]`; 1..=64; único | `SKU-001` |
+| `ProductTitle` | `String` | trim; 2..=200 `[suposição]` | — |
+| `Money` | `i64` centavos BRL | aritmética inteira (`i128` intermediário); **sem `f64`** | RN-010 |
+| `BasisPoints` | `u32` | 0..=10.000 (10.000 = 100%) | RN-010 |
+| `SupplierCost` | `Money` | `>= 0`; `0` sinaliza custo ausente (RN-016) | cenário G: custo 0 → `MissingCost` |
+| `MarketplaceFee` | `{percent_bps: BasisPoints, fixed_cents: Money}` | ambos `>= 0`; `percent_bps <= 10_000` | cenário B: 1200 bps; cenário C: fixa 400 |
+| `ShippingCost` | `Money` | `>= 0` (fixo por item `[suposição]`) | cenário B: 2000 |
+| `SalePrice` | `Money` | `> 0` (preço atual) | `preço ≤ 0` → erro |
+| `TargetMargin` | `BasisPoints` | 0..=10.000 `[suposição]` | cenário A: 2000 bps (20%) |
+| `TaxData` | `{ncm?: Ncm, ean?: Ean, csosn?: Csosn}` | `Ncm` 8 dígitos; `Ean` GTIN 8/12/13/14; `Csosn` 3 dígitos `[suposição]`; campo vazio = ausente, **nunca default** | RN-015; `NCM="123"` → erro (cenário H) |
+| `OfferStatus` | enum `Active \| Inactive` | valor do enum `[suposição]` | default `Active` |
+| `DivergenceKind` | enum `Loss \| MarginBelowTarget \| MissingCost \| MissingTaxData \| InvalidTaxData` | enum fechado `[suposição]` | RN-016 |
+| `DivergenceSeverity` | enum `Low \| Medium \| High \| Critical` | enum fechado `[suposição]` | RN-016 |
+
+> VOs retornam `DomainResult<T>` e **acumulam a lista completa de erros** (RN-008/RN-014), nunca só o primeiro.
+
+### 4.2 Entities / Aggregate
+
+#### Aggregate `Offer` [root]
+- **Campos:** id, code, title, supplier_cost (`SupplierCost`), fee (`MarketplaceFee`), shipping_cost (`ShippingCost`), current_price (`SalePrice`), target_margin (`TargetMargin`), tax_data (`TaxData`), status (`OfferStatus`), created_at, updated_at.
+- **Invariantes:**
+  1. **RN-010/RN-014** — todos os campos validados pelos VOs com lista completa de erros `DomainErrors`.
+  2. `code` normalizado e **único** (unicidade no repositório + erro de conflito no use case `[suposição]`).
+  3. **RN-015** — `tax_data` nunca recebe valor derivado/default; campos vazios = `None`/`NULL`.
+  4. Nenhuma referência a outro aggregate/BC no MVP (Catalog Separate Ways; sem `ProjectId`).
+- **Comportamentos:** `create(...)`, `reconstitute(...)`, `update_title`, `update_code`, `update_cost`, `update_fee`, `update_shipping`, `update_price`, `update_target_margin`, `update_tax_data`, `deactivate()`, `activate()`.
+- **Cálculos fora da entidade:** ficam em `MarginCalculator`/`DivergencePolicy` (domain services puros). Exemplo de criação válida: cenário A (`custo 10000`, tarifa 0, frete 0, preço 12500, alvo 2000).
+
+#### Read models (CQRS)
+- `OfferSummary` — id, code, title, current_price, margin_bps, target_margin_bps, suggested_price, divergences (count/máxima severidade), status.
+- `DivergenceView` — offer_id, code, title, kind, severity, message, current_price, suggested_price, current_margin_bps, target_margin_bps.
+
+### 4.3 Domain Services
+
+| Serviço | Responsabilidade | Fórmula/Exemplo |
+|---|---|---|
+| `MarginCalculator` (`PricingPolicy`) | `você recebe`, lucro, margem atual, preço sugerido; aritmética inteira; erro se inviável | **RN-011**: `recebe = preço − tarifa − frete`; `lucro = recebe − custo`; `margem = lucro/preço` `[suposição]` (PEND-009). **RN-012**: `sugerido = (custo + frete + tarifa_fixa) / (1 − tarifa% − margem_alvo)` `[suposição]` (PEND-010/012); denominador ≤ 0 → `DomainErrors` (cenário D). **RN-013**: half-up inteiro `[suposição]` (PEND-018). Exemplos A–F em `domain-model.md` §5. |
+| `DivergencePolicy` | classifica divergências/severidades a partir do cálculo | **RN-016** `[suposição]` (PEND-013): `Loss` (lucro < 0) Critical; `MarginBelowTarget` High se gap ≥ 500 bps / Medium se < 500 bps; `MissingCost` (custo = 0) Medium; `MissingTaxData` Low; `InvalidTaxData` Low (diagnóstico). Exemplos E/F/G/H. |
+
+### 4.4 Domain Events
+
+| Evento | Quando | Reação cross-context |
+|---|---|---|
+| `OfferUpdated { offer_id }` | oferta criada/atualizada/excluída | nenhuma no MVP (**struct interna**, sem bus — DEC-017/DEC-028) |
+| `OfferDivergenceDetected { offer_id, kind, severity }` | cálculo/importação detecta divergência | observabilidade; sem broker |
+
+### 4.5 Repository Ports
+
+| Porta | Tipo | Operações |
+|---|---|---|
+| `OfferRepository` | escrita (aggregate `Offer`) | `save`, `find_by_id`, `find_by_code`, `delete` |
+| `OfferReadRepository` | CQRS leitura | `list(filter, page) -> Page<OfferSummary>` (margem calculada), `find_detail(id)`, `list_divergences(filter, page) -> Page<DivergenceView>` |
+| `OfferImportPort` / `OfferImportSource` | ACL de entrada (CSV) | `parse_csv(bytes) -> Vec<ImportRow>` com erros por linha/campo acumulados |
+| `MarketplaceCatalogPort` (futura) | ACL externa (leitura) | **fora do MVP** — sem implementação/escrita no MVP (RN-019) |
+| `AuthUser` (Identity) | consumido da borda | `sub`/`role` do JWT; `admin`/`member` operam (RN-018/DEC-027) |
+
+### 4.6 Superfícies de entrega
+
+| API REST | Web admin | Mobile |
+|---|---|---|
+| **Sim** | **Sim** (Leptos SSR) | **Não** (fora do MVP — DEC-030) |
+
+### 4.7 Apresentação — Web admin (Leptos SSR)
+
+| Tela / rota | Persona | Ação principal | Endpoints API | Formulário? |
+|---|---|---|---|---|
+| `/pricing` | operador autenticado | painel/lista de margens com filtros/paginação e estado vazio | `GET /api/pricing/offers` | Não |
+| `/pricing/offers/new` | operador autenticado | criar oferta | `POST /api/pricing/offers` | Sim |
+| `/pricing/offers/{id}` | operador autenticado | detalhe/edição + cálculo ("você recebe", lucro, margem, preço sugerido) + divergências | `GET/PUT/DELETE /api/pricing/offers/{id}`, `POST /api/pricing/simulate` | Sim |
+| `/pricing/import` | operador autenticado | importação assistida CSV + relatório de erros | `POST /api/pricing/import` | Sim (upload/colagem) |
+| `/pricing/divergences` | operador autenticado | relatório de divergências com severidade/filtros | `GET /api/pricing/divergences` | Não |
+
+**Navegação e shell**
+- Item **"Precificador"** no menu do shell admin; todas as rotas sob `RequireAuth` (RN-018). Sem rotas públicas.
+- Erros `{errors:[...]}` exibidos por completo (RN-008/RN-014); estado vazio com CTAs para importar/criar.
+
+**Entidades de apresentação (cliente) — DTO espelho**
+| Entidade UI | Campos principais | Origem |
+|---|---|---|
+| `OfferSummary` | id, code, title, currentPrice, margin, targetMargin, suggestedPrice, divergenceCount/severity, status | `GET /api/pricing/offers` |
+| `OfferDetail`/`OfferForm` | code, title, supplierCost, feePercent, feeFixed, shippingCost, currentPrice, targetMargin, taxData{ncm,ean,csosn}, status | `GET/PUT /api/pricing/offers/{id}` |
+| `PricingCalculation` | youReceive, profit, marginBps, suggestedPrice, divergences[] | resposta da oferta/simulação |
+| `DivergenceItem`/`DivergenceReport` | kind, severity, message, prices/margins + page | `GET /api/pricing/divergences` |
+| `ImportReport` | totalRows, acceptedRows, rejectedRows, errors[{line,field,message}] | `POST /api/pricing/import` |
+
+**Use cases de apresentação**
+| Use case UI | Repository (HTTP) | Observação |
+|---|---|---|
+| `ListOffersUseCase` / `GetOfferUseCase` | `IOfferApi` | filtros/paginação via query string |
+| `SaveOfferUseCase` / `DeleteOfferUseCase` | `IOfferApi` | validação de apresentação apenas; regra no backend (DEC-015) |
+| `SimulatePricingUseCase` | `IOfferApi` | pré-visualiza cálculo sem salvar |
+| `ImportOffersUseCase` | `IImportApi` | upload CSV + relatório de erros |
+| `ListDivergencesUseCase` | `IDivergenceApi` | filtros por severidade/kind |
+
+### 4.8 Apresentação — Mobile (Não no MVP)
+- **Fora do escopo** (DEC-030): sem telas/tasks mobile no EP-107; eventual app futuro consumiria a mesma API autenticada.
+
+---
+
+## 5. Enablers (Docs / Observability / Auth guard)
 
 > **Não são Bounded Contexts** (sem linguagem/regra de negócio própria). Ver DEC-004.
 
-### 4.1 OpenAPI (utoipa) — `api-docs-rs`
+### 5.1 OpenAPI (utoipa) — `api-docs-rs`
 - **Onde vive:** transversal em `crates/api`. Cada DTO das camadas de aplicação/interface recebe `#[derive(ToSchema)]`; cada handler recebe `#[utoipa::path(...)]`.
 - **Endpoint:** `/docs` (Swagger UI) exposto pelo agregador de schemas da API.
-- **Sem modelo de domínio.** Os DTOs pertencem aos BCs; o enabler apenas publica.
+- **Sem modelo de domínio.** Os DTOs pertencem aos BCs; o enabler apenas publica. Tag `ml-pricing` para o BC-04.
 
-### 4.2 Observability — `config-cicd-rs` + middleware
+### 5.2 Observability — `config-cicd-rs` + middleware
 - **Onde vive:** `crates/api` (módulo `telemetry`): `/health`, `/metrics` (Prometheus), tracing OTel em 100% das rotas (RNF-008).
-- **Sem modelo de domínio.** Camada transversal, sem estado de negócio.
+- **Sem modelo de domínio.** Camada transversal, sem estado de negócio. BC-04: spans `pricing_calculate`/`pricing_import` e contadores `pricing_*` (DEC-031).
 
-### 4.3 Auth guard (borda)
+### 5.3 Auth guard (borda)
 - Middleware `tower` que valida JWT (via `TokenIssuer::validate`) e injeta `Claims { sub, role }` no request.
-- Aplicado a rotas privadas de Catalog/Showcase/Identity; leitura pública do Showcase é liberada.
+- Aplicado a rotas privadas de Catalog/Showcase/Identity/ml-pricing; leitura pública do Showcase é liberada. Todas as rotas de `ml-pricing` são privadas (RN-018).
 - RBAC (`admin` nas rotas de usuários) é checado no handler/use case, usando `RbacPolicy` — **nunca** no cliente.
 
 ---
 
-## 5. Artefatos de aplicação por BC
+## 6. Artefatos de aplicação por BC
 
 > Camada Application (`core-use-case-rs`, `core-dto-rs`, `core-query-cqrs-rs`). Sem lógica de domínio aqui — apenas orquestração, transação e mapeamento.
 
-### 5.1 Catalog — use cases / DTOs / queries
+### 6.1 Catalog — use cases / DTOs / queries
 
 | Artefato | Tipo | Descrição |
 |---|---|---|
@@ -416,7 +526,7 @@ Sumário:
 | `ListProjectsQuery` | Query CQRS | filtro por status/equipe/tech + paginação (RF-007) |
 | `GetHealthDashboardQuery` | Query CQRS | agregações (RF-008) |
 
-### 5.2 Showcase — use cases / DTOs / queries
+### 6.2 Showcase — use cases / DTOs / queries
 
 | Artefato | Tipo | Descrição |
 |---|---|---|
@@ -425,7 +535,7 @@ Sumário:
 | `ShowcaseEntryInDTO` / `ShowcaseEntryOutDTO` / `ShowcaseCardDTO` | DTO | contratos |
 | `ListShowcaseQuery` / `GetShowcaseEntryQuery` | Query CQRS | leitura por release/status (RF-009) |
 
-### 5.3 Identity — use cases / DTOs / queries
+### 6.3 Identity — use cases / DTOs / queries
 
 | Artefato | Tipo | Descrição |
 |---|---|---|
@@ -436,9 +546,22 @@ Sumário:
 | `RegisterInDTO` / `LoginInDTO` / `AuthTokenOutDTO` / `UserOutDTO` / `RoleInDTO` | DTO | contratos |
 | `ListUsersQuery` / `GetProfileQuery` | Query CQRS | leitura |
 
+### 6.4 ml-pricing — use cases / DTOs / queries
+
+| Artefato | Tipo | Descrição |
+|---|---|---|
+| `CreateOfferUseCase` / `UpdateOfferUseCase` / `DeleteOfferUseCase` | Use case | cria/edita/exclui `Offer` com validação acumulada e `code` único (RF-015) |
+| `SimulatePricingUseCase` | Use case | calcula "você recebe"/lucro/margem/preço sugerido/divergências sem persistir (RF-016/017) |
+| `ImportOffersUseCase` | Use case | CSV → linhas validadas → upsert por `code` → relatório de rejeitadas (RF-020) |
+| `GetOfferQuery` / `ListOffersQuery` / `ListDivergencesQuery` | Query CQRS | detalhe com cálculo; listagem/filtro/paginação com margens; relatório de divergências (RF-018/RF-019) |
+| `OfferInDTO` / `OfferOutDTO` / `OfferSummaryDTO` | DTO | contratos de oferta (centavos/bps) |
+| `PricingSimulationInDTO` / `PricingSimulationOutDTO` | DTO | contrato de simulação |
+| `OfferImportReportDTO` / `ImportRowErrorDTO` | DTO | relatório de importação (`line`/`field`/`message`) |
+| `DivergenceOutDTO` / `DivergenceReportDTO` | DTO | relatório de divergências com severidade e paginação |
+
 ---
 
-## 6. Eventos de domínio (consolidado)
+## 7. Eventos de domínio (consolidado)
 
 | Evento | BC | Publicado | Consumidor no MVP | Observação |
 |---|---|---|---|---|
@@ -447,12 +570,14 @@ Sumário:
 | `ShowcaseEntryPublished` | Showcase | Interno | — | auditoria |
 | `UserRegistered` | Identity | Interno | — | auditoria |
 | `RoleChanged` | Identity | Interno | — | auditoria |
+| `OfferUpdated` | ml-pricing | Interno (struct) | — | auditoria/observabilidade (DEC-028) |
+| `OfferDivergenceDetected` | ml-pricing | Interno (struct) | — | observabilidade; sem broker (DEC-028) |
 
 > Broker (Kafka/RabbitMQ) só no R2 (EP-202). No MVP, eventos cross-context via **bus in-process** (canal em memória) ou chamada direta de porta.
 
 ---
 
-## 7. Regras de negócio (T05) + cobertura RN
+## 8. Regras de negócio (T05) + cobertura RN
 
 ### T05 — Registros de Regra de Negócio
 
@@ -467,8 +592,18 @@ Sumário:
 | **RN-007** | Senha nunca em texto puro | Persistir apenas `PasswordHash` (Argon2/bcrypt) | `PasswordHasher` port; `User` | RF-010 / RNF-005 | segurança |
 | **RN-008** | Erros completos | Retornar a **lista completa** de `DomainErrors` | `DomainResult` + mapeamento HTTP no controller | RNF/estilo | padrão do repo |
 | **RN-009** | Validação por VO | Toda entrada validada por VOs antes de persistir | Todos os use cases | DDD | arquitetura |
+| **RN-010** | Dinheiro/percentual determinísticos | Centavos `i64` + basis points `u32`; proibido `f64` | VOs `Money`/`BasisPoints`; `MarginCalculator` | RF-015..RF-017 | dono + arquitetura |
+| **RN-011** | "Você recebe" e margem | `recebe = preço − tarifa − frete`; `lucro = recebe − custo`; `margem = lucro/preço` `[suposição]` | `MarginCalculator` | RF-016 | dono (PEND-009) |
+| **RN-012** | Preço sugerido e inviabilidade | `P = (custo + frete + tarifa_fixa)/(1 − tarifa% − margem_alvo)` `[suposição]`; denominador ≤ 0 → `DomainErrors` | `MarginCalculator::suggested_price` | RF-017 | dono (PEND-010/012) |
+| **RN-013** | Arredondamento determinístico | half-up inteiro (`i128` intermediário) `[suposição]` | `MarginCalculator` + testes | RF-016/017 | dono (PEND-018) |
+| **RN-014** | Validação acumulada | Lista completa de erros por VO/linha (`DomainErrors`) | VOs, `Offer`, importação, controllers | RF-015/020/021/023 | arquitetura |
+| **RN-015** | Dados fiscais da fonte | `NCM`/`EAN`/`CSOSN` copiados da fonte, opcionais, **sem default**; ausência = divergência; inválido = erro | `TaxData`, VOs, `DivergencePolicy` | RF-021 | dono (PEND-014) |
+| **RN-016** | Divergência/severidade | Loss Critical; MarginBelowTarget High/Medium (gap 500 bps); MissingCost Medium; MissingTaxData/InvalidTaxData Low `[suposição]` | `DivergencePolicy` | RF-019 | dono (PEND-013) |
+| **RN-017** | Importação assistida somente leitura | Validação por linha/coluna; linha inválida não persiste; upsert por `code` `[suposição]`; relatório de erros | `ImportOffersUseCase` + `OfferImportPort` | RF-020 | dono (PEND-012) |
+| **RN-018** | Acesso autenticado compartilhado | Só `AuthUser` (`admin`/`member`); sem owner/multi-tenant `[suposição]` | `AuthUser` + handlers/use cases | RF-022/023 | dono (PEND-015) |
+| **RN-019** | Limite do MVP (somente leitura ML) | Sem escrita/ajuste automático/campanhas/publicação no ML; futura porta só leitura | Escopo do BC / portas | Todos | dono |
 
-### 7.1 Mapa de cobertura RN → artefato
+### 8.1 Mapa de cobertura RN → artefato
 
 | RN | BC | Onde é garantida (domínio) | Teste |
 |---|---|---|---|
@@ -481,10 +616,20 @@ Sumário:
 | RN-007 | Identity | `PasswordHasher` port + `User` | unit + E2E |
 | RN-008 | Todos | `DomainResult` / `DomainErrors` | unit + contrato |
 | RN-009 | Todos | VOs na criação | unit |
+| RN-010 | ml-pricing | `Money`/`BasisPoints` VOs + `MarginCalculator` (sem `f64`) | unit VO/service |
+| RN-011 | ml-pricing | `MarginCalculator` (cenários A/B/C/E/F) | unit service |
+| RN-012 | ml-pricing | `MarginCalculator::suggested_price` (cenário D) | unit service |
+| RN-013 | ml-pricing | `MarginCalculator` arredondamento half-up | unit/property |
+| RN-014 | ml-pricing | VOs/`Offer`/importação com `DomainErrors` | unit + E2E `{errors}` |
+| RN-015 | ml-pricing | `TaxData`/`Ncm`/`Ean`/`Csosn` + `DivergencePolicy` | unit + E2E import |
+| RN-016 | ml-pricing | `DivergencePolicy` (cenários E/F/G) | unit service + E2E |
+| RN-017 | ml-pricing | `ImportOffersUseCase` + `OfferImportPort` (cenário H) | unit + E2E import |
+| RN-018 | ml-pricing | `AuthUser` nos handlers/use cases | E2E 401 |
+| RN-019 | ml-pricing | Escopo/portas (sem adapter de escrita ML) | revisão + testes |
 
 ---
 
-## 8. Mapeamento artefato → skill Rust
+## 9. Mapeamento artefato → skill Rust
 
 > Stack Rust — mapeamento canônico (skills-standards §11). Um artefato DDD → uma skill.
 
@@ -492,13 +637,13 @@ Sumário:
 |---|---|
 | Bounded Context / módulo | `config-new-module-rs` |
 | Shared kernel (`DomainResult`, `Entity`, `VO`, `UseCase`) | `config-shared-core-rs` |
-| Value Object (Catalog/Showcase/Identity) | `core-value-object-rs` |
-| Entity / Aggregate | `core-entity-rs` |
-| Domain Service (`RbacPolicy`, `PortfolioHealthCalculator`) | `core-domain-service-rs` |
-| Repository port (`ProjectRepository`…) | `core-repository-rs` |
-| DTO (`ProjectInDTO`, `AuthTokenOutDTO`…) | `core-dto-rs` |
-| Use Case (`CreateProjectUseCase`…) | `core-use-case-rs` |
-| Query CQRS (`ListProjectsQuery`, `HealthQuery`…) | `core-query-cqrs-rs` |
+| Value Object (Catalog/Showcase/Identity/ml-pricing) | `core-value-object-rs` |
+| Entity / Aggregate (`Project`, `Offer`…) | `core-entity-rs` |
+| Domain Service (`RbacPolicy`, `PortfolioHealthCalculator`, `MarginCalculator`, `DivergencePolicy`) | `core-domain-service-rs` |
+| Repository port (`ProjectRepository`, `OfferRepository`…) | `core-repository-rs` |
+| DTO (`ProjectInDTO`, `AuthTokenOutDTO`, `OfferInDTO`…) | `core-dto-rs` |
+| Use Case (`CreateProjectUseCase`, `CreateOfferUseCase`…) | `core-use-case-rs` |
+| Query CQRS (`ListProjectsQuery`, `ListDivergencesQuery`…) | `core-query-cqrs-rs` |
 | Persistence adapter (sqlx) | `backend-data-rs` |
 | Migration (sqlx) | `config-sqlx-rs` |
 | Controller Axum | `backend-controller-rs` |

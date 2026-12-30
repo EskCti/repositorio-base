@@ -4,6 +4,7 @@
 > Stack fixa: backend Rust (Axum + sqlx + Postgres), web admin Leptos SSR + Tailwind, mobile Dioxus (fase posterior), `shared-kernel`, Redis, `utoipa`/OpenAPI.
 > Escopo do MVP: **EP-000 Bootstrap + EP-001 Catalog + Auth + OpenAPI + Observability + CI/CD**.
 > Escopo desta modelagem: **catálogo de projetos/equipes/membros/tecnologias/vínculos + showcase das 20 ideias + auth**. Módulos R1–R4 (Gateway, Bulk, Feature Flags, PDF, IA…) são apenas referenciados como roadmap, não modelados em detalhe.
+> **Complemento (MVP nº 1, EP-107)**: **BC-04 `ml-pricing`** (precificador/auditor Mercado Livre) modelado em `docs/discovery/ml-pricer/*`, §5.4 e `ddd-tactical-model.md` (DEC-021..DEC-031).
 
 ---
 
@@ -15,6 +16,7 @@
 | **Propósito** | Ser o **ponto único** para catalogar projetos, equipes, membros, tecnologias e entregas da TI, expor a **saúde do portfólio** e servir de **vitrine técnica** (arquitetura + padrões de integração Protheus/AdvPL) para recrutadores, CTOs, clientes e uso interno. |
 | **Escopo incluído (MVP)** | CRUD de Projeto/Equipe/Membro/Tecnologia; vínculos N:N; dashboard de saúde; catálogo de Showcase das 20 ideias; autenticação JWT + RBAC (admin/member); OpenAPI em `/docs`; health/métricas/traces; mock Protheus. |
 | **Escopo excluído (MVP)** | Mobile Dioxus, eventos (Kafka/RabbitMQ), IA/RAG, gRPC, Wasm, scraping, análise preditiva, gateway real, sync NoSQL — todos em R1–R4. |
+| **Complemento (MVP nº 1, EP-107)** | **Precificador/auditor Mercado Livre** (`ml-pricing`): ofertas/anúncios, custo do fornecedor, tarifa, frete, "você recebe", margem alvo, preço sugerido, divergências de anúncio, importação assistida CSV e dados fiscais `NCM`/`EAN`/`CSOSN` (sempre da fonte). Fora: escrita/campanhas no ML, impostos, mobile, multi-tenant, vínculo ao Catalog. |
 
 **Visão de produto vs domínio:** o "produto vitrine" (mostrar arquitetura) é um objetivo de negócio, mas o **domínio** modelado aqui é o catálogo de portfólio + identidade. O Showcase é o elo explícito entre "o que o produto demonstra" e o catálogo.
 
@@ -30,6 +32,7 @@
 | SD-04 | **Documentação de API** (enabler) | Generic | OpenAPI/Swagger derivado dos DTOs/handlers (`utoipa`), publicado em `/docs`. | Baixa | **Buy** (biblioteca `utoipa`) |
 | SD-05 | **Observabilidade** (enabler) | Generic | Health, métricas Prometheus, traces OpenTelemetry. | Baixa | **Buy** (crates `tracing`, `axum-prometheus`, `opentelemetry`) |
 | SD-06 | **Protheus (mock)** (sistema externo) | Generic / externo | Simula endpoints REST do Protheus (pedidos/clientes) para demonstração; consumido no R1 (Gateway). | Baixa | **Build mock** (`crates/mock-protheus`), sem credenciais reais |
+| SD-07 | **Precificação/Auditoria Mercado Livre** | **Core** (produto precificador) | Ofertas/anúncios de marketplace, custo do fornecedor, tarifa, frete, "você recebe", margem alvo, preço sugerido e divergências de anúncio (RN-010..RN-019). É o diferencial do MVP nº 1 do complemento; regras de cálculo/auditoria próprias. | Alta | **Build** (interno, Rust; BC-04) |
 | — | Gateway, Bulk Process, Feature Flags, PDF, BFF, Events, Vault, IA… | (futuro) | Módulos de vitrine R1–R4. Não são subdomínios do catálogo; entram como BCs/enablers adicionais nas releases. | — | — |
 
 ### Justificativa de classificação
@@ -37,6 +40,7 @@
 - **SD-02 Supporting:** necessário para a proposta de vitrine, mas não é o diferencial de gestão; qualquer portfólio teria algo similar. Mantido separado do Core (ver DEC-002).
 - **SD-03 Generic:** autenticação/RBAC é commodity; o valor está em integrar bem, não em reinventar. Aqui **build** por restrição de stack (Rust) e ausência de skill pronta.
 - **SD-04/SD-05 enablers:** são capacidades transversais (não têm linguagem de negócio própria) → ver DEC-004.
+- **SD-07 Core (produto precificador):** as regras de margem/tarifa/frete/preço sugerido/divergência e a regra "dado fiscal nunca inventado" são o diferencial do precificador; não há SaaS que encaixe exatamente na operação do dono (planilha de margens). Fica em BC próprio (BC-04) para não misturar com o catálogo do Hub (DEC-022).
 
 ---
 
@@ -47,6 +51,7 @@
 | **BC-01 Catalog** | SD-01 | **1:1** | Modelo de Projeto, Equipe, Membro e Tecnologia; vínculos N:N; regras de status/arquivamento/período; porta de leitura para dashboard de saúde. | `crates/api/src/modules/catalog` |
 | **BC-02 Showcase** | SD-02 | **1:1** | Entradas das 24 ideias (`1..=24`) com status/release/trilha/link/README; trilha pública Modernização Protheus (4 passos + prova viva via ACL ao mock); referência opcional a um Projeto do Catalog. | `crates/api/src/modules/showcase` |
 | **BC-03 Identity** | SD-03 | **1:1** | Usuários, roles, hash de senha, emissão/validação de JWT e política RBAC. | `crates/api/src/modules/identity` |
+| **BC-04 ml-pricing** | SD-07 | **1:1** | Ofertas/anúncios, cálculo de "você recebe"/lucro/margem/preço sugerido, divergências de anúncio, importação assistida CSV e dados fiscais opcionais (`NCM`/`EAN`/`CSOSN` sem default). | `crates/api/src/modules/ml_pricing` |
 | **Enabler — Docs** | SD-04 | n/a (cross-cutting) | Anotações `utoipa` nos DTOs/controllers + endpoint `/docs`. Sem modelo de domínio. | `crates/api` (transversal) |
 | **Enabler — Observability** | SD-05 | n/a (cross-cutting) | Middleware `tower`: `/health`, `/metrics`, tracing OTel. Sem modelo de domínio. | `crates/api` (`telemetry`) |
 | **Externo — mock Protheus** | SD-06 | n/a (externo) | API Axum simulada (pedidos/clientes); no MVP não é consumida pelos BCs. | `crates/mock-protheus` |
@@ -67,6 +72,10 @@
 **BC-03 Identity (Generic)**
 - Fronteira justificada por: (a) credenciais/segredos têm ciclo e requisitos de segurança próprios (RN-006, RN-007); (b) é consumido por **todos** os BCs via tokens; (c) é commodity e candidato a extração/terceirização futura.
 - Não embutir no Catalog para não misturar segurança com regra de portfólio. Ver DEC-003.
+
+**BC-04 ml-pricing (Core — produto precificador)**
+- Fronteira justificada por: (a) vocabulário próprio (Oferta/Anúncio, Custo do fornecedor, Tarifa, Frete, Você recebe, Margem alvo, Preço sugerido, Divergência, Dado fiscal, Importação assistida); (b) invariantes/regras de cálculo próprias (RN-010..RN-019) em domain services puros; (c) ritmo e superfície próprios (API + Web admin; sem mobile). Consome Identity apenas via OHS/Conformist (`AuthUser`) e a planilha/CSV via ACL de importação; Catalog fica Separate Ways no MVP (DEC-022).
+- `Offer` é aggregate root único (sem agregados filhos no MVP); importação e leitura são portas/read models CQRS. Persistência em schema próprio (`ml_pricing_offers`, DEC-029).
 
 ---
 
@@ -104,6 +113,15 @@
    Separate Ways (MVP): o mock Protheus existe, mas nenhum BC do MVP o consome.
    O consumo acontece no R1 (Gateway), via ACL.
 
+   Complemento (EP-107) — BC-04 ml-pricing (Core do produto precificador):
+   ┌──────────────────────────────────────────────────────────────────────────┐
+   │  [Externo] Planilha/CSV do dono ──[ACL importação]──▶ BC-04 ml-pricing  │
+   │  BC-04 ml-pricing ──[OHS/Conformist AuthUser]──▶ BC-03 Identity        │
+   │  BC-04 ml-pricing ··[Separate Ways: sem vínculo/join no MVP]··▶ Catalog │
+   │  BC-04 ml-pricing ··[ACL futura somente leitura, fora do MVP]··▶ ML     │
+   │  BC-04 ml-pricing ··[Separate Ways]··▶ Protheus mock                   │
+   └──────────────────────────────────────────────────────────────────────────┘
+
   Enablers transversais (NÃO são Bounded Contexts):
   ┌────────────────────────────────────────────────────────────────────────────┐
   │ OpenAPI/utoipa  → anotações nos DTOs/controllers de cada BC + endpoint /docs │
@@ -122,6 +140,10 @@
 | Protheus mock | **ACL** | Gateway (R1) | Tradução explícita do modelo Protheus → modelo do Gateway. **Fora do MVP.** |
 | Protheus mock | **ACL** | Showcase (EP-106, `protheus-track`) | A trilha executa prova viva (contrato, idempotência e erro fiscal) via `HttpProtheusTrackProofAdapter`; indisponibilidade degrada para `proof.status=Unavailable`. |
 | Protheus mock | **Separate Ways** | BCs do MVP | Nenhuma dependência no MVP; mock fica isolado em `crates/mock-protheus`. |
+| Identity (BC-03) | **OHS + Conformist** | ml-pricing (BC-04) | `AuthUser` (sub/role) em todas as rotas; `admin`/`member` operam o precificador; sem multi-tenant (DEC-027). |
+| Planilha/CSV do dono | **ACL** | ml-pricing (BC-04) | Tradução CSV → `Offer`/`TaxData` com validação acumulada; somente leitura (RN-017/DEC-026). |
+| ml-pricing (BC-04) | **Separate Ways** | Catalog (BC-01) | Sem vínculo/join no MVP; futura referência por ID via `ProjectLookupPort`/`ProjectRef` se confirmado (PEND-016). |
+| Mercado Livre | **ACL futura (somente leitura)** | ml-pricing (BC-04) | Fora do MVP; porta `MarketplaceCatalogPort` desenhada, sem escrita/campanhas (RN-019). |
 | Docs / Observability | (transversal) | Todos os BCs | Enablers, não contextos. Ver DEC-004. |
 
 > **Regra de consistência:** comunicação entre BCs no monólito modular é **in-process via portas** (traits) e **referências por ID**, nunca compartilhando entidades entre módulos. Isso preserva a opção de extrair serviços (Strangler Fig futuro) sem reescrever o domínio.
@@ -174,12 +196,33 @@
 | **RBAC** | Regra de autorização por papel | `RbacPolicy` (Domain Service, RN-006) |
 | **E-mail** | Identificador de login, normalizado (minúsculas) e único | `Email` (VO) |
 
+### 5.4 BC-04 ml-pricing
+
+| Termo | Significado neste contexto | Equivalente técnico |
+|---|---|---|
+| **Oferta / Anúncio** | Item de marketplace monitorado pelo precificador, com custo, tarifa, frete, preço atual e margem alvo | `Offer` (Aggregate Root) |
+| **Código / SKU** | Identificador natural da oferta/anúncio; normalizado e único | `OfferCode` (VO) |
+| **Título do produto** | Nome exibido no anúncio | `ProductTitle` (VO) |
+| **Custo do fornecedor** | Quanto o dono paga pelo produto ao fornecedor (drop) | `SupplierCost` (`Money` centavos) |
+| **Tarifa do marketplace** | Comissão do Mercado Livre: percentual sobre a venda + valor fixo | `MarketplaceFee` (bps + `Money`) |
+| **Frete** | Custo de envio assumido pelo dono (fixo por item `[suposição]`) | `ShippingCost` (`Money`) |
+| **Preço atual** | Preço de venda praticado hoje no anúncio | `SalePrice` (`Money`) |
+| **Você recebe** | O que sobra para o dono depois de tarifa e frete: `preço − tarifa − frete` | `you_receive` (`MarginCalculator`, RN-011) |
+| **Margem alvo** | Percentual de margem desejado sobre o preço de venda `[suposição]` | `TargetMargin` (`BasisPoints`) |
+| **Preço sugerido** | Preço que atinge a margem alvo dado custo/tarifa/frete | `suggested_price` (`MarginCalculator`, RN-012) |
+| **Divergência de anúncio** | Oferta fora do esperado (prejuízo, margem abaixo do alvo, custo ausente, dado fiscal ausente/inválido) com severidade | `DivergencePolicy` (`DivergenceKind`/`DivergenceSeverity`) |
+| **Dado fiscal** | `NCM`/`EAN`/`CSOSN` copiados da fonte, opcionais e sem default | `TaxData` (`Ncm`/`Ean`/`Csosn`) |
+| **Importação assistida** | Entrada em lote via CSV/planilha, somente leitura, com validação acumulada e relatório de rejeitadas | `OfferImportPort` / `ImportOffersUseCase` |
+
+> ⚠️ **Polissemia:** "Preço" no precificador é o preço de venda do anúncio (não confundir com "Preço sugerido"); "Custo" é o custo do fornecedor, não o custo total. "Margem alvo" é configuração; "margem atual" é calculada.
+
 ---
 
 ## 6. Roadmap de BCs futuros (não modelados em detalhe)
 
 | Release | BCs/Enablers adicionais previstos |
 |---|---|
+| Complemento (MVP nº 1) | **BC-04 ml-pricing** (precificador/auditor Mercado Livre) — modelado neste documento (§5.4) e em `ddd-tactical-model.md`; implementação na change `ep-107-ml-pricer` (DEC-021..DEC-031) |
 | R1 | Gateway (consumidor do mock Protheus via ACL), Bulk Process, Feature Flags, PDF, Observability avançada |
 | R2 | BFF, Events (EDA), Vault/LGPD, Pipelines Protheus, Integration Tests |
 | R3 | Sync NoSQL, gRPC, Doc AI, RAG, Narratives, Scraping, Wasm |
@@ -191,8 +234,8 @@
 
 ## 7. Decisões e pendências
 
-- **Decisões arquiteturais (T06):** registradas em `ddd-operational-notes.md` — DEC-001..DEC-010.
-- **Dúvidas/pendências (T07):** registradas em `ddd-operational-notes.md` — PEND-001..PEND-008.
+- **Decisões arquiteturais (T06):** registradas em `ddd-operational-notes.md` — DEC-001..DEC-020 (+ DEC-021..DEC-031 do complemento `ml-pricing`).
+- **Dúvidas/pendências (T07):** registradas em `ddd-operational-notes.md` — PEND-001..PEND-008 (+ PEND-009..PEND-018 do precificador).
 
 ### Referência cruzada de decisões que afetam fronteiras
 | Decisão | Tema | Impacto neste documento |
@@ -203,3 +246,9 @@
 | DEC-004 | OpenAPI/Observability como enablers | Seções 2 e 4 |
 | DEC-005 | Catalog → Identity por ID + porta de validação | Seção 4 |
 | DEC-020 | Trilha Protheus no Showcase (24/track + prova viva ACL) | Seções 3/4/5.2 |
+| DEC-021 | BC `ml-pricing` no monólito (`/api/pricing`, `modules/ml_pricing`) | Seções 2/3/4/5.4 |
+| DEC-022 | SD-07 Core do precificador; Identity OHS/Conformist; Catalog Separate Ways | Seções 2/3/4 |
+| DEC-024 | Fórmulas provisórias de margem/preço sugerido (`[suposição]`) | §5.4 |
+| DEC-025 | Dados fiscais sem default (sempre da fonte) | §5.4 |
+| DEC-026 | Importação assistida somente leitura (ACL CSV) | Seção 4/§5.4 |
+| DEC-027 | Acesso autenticado compartilhado (admin/member; sem owner) | Seção 4/§5.4 |
