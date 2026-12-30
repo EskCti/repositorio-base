@@ -2,9 +2,9 @@
 
 **Data**: 2026-12-11
 **Projeto**: `portfolio-base` (Portfolio Hub — AdvPL Moderno em Rust)
-**Fonte**: `docs/modeling/portfolio-base/ddd-tactical-model.md` §1.7/§2.6/§3.6 + `docs/planning/portfolio-base/PLANO-MESTRE.md` §2/§6
-**Base**: greenfield (sem legado; SaaS de catálogo + vitrine)
-**Escopo do perfil**: **MVP (Release 0 + Release 1)** — Mobile marcado como fase posterior (fora do MVP)
+**Fonte**: `docs/modeling/portfolio-base/ddd-tactical-model.md` §1.7/§2.6/§3.6/§4.6/§4.7 + `docs/planning/portfolio-base/PLANO-MESTRE.md` §2/§6 + `docs/discovery/ml-pricer/*`
+**Base**: greenfield (sem legado; SaaS de catálogo + vitrine) + complemento **precificador/auditor Mercado Livre** (MVP nº 1, EP-107)
+**Escopo do perfil**: **MVP (Release 0 + Release 1)** + **Complemento EP-107** (`ml-pricing`) — Mobile marcado como fase posterior (fora do MVP e fora do EP-107)
 
 > Este arquivo fixa a stack **de uma vez** e a matriz de superfícies por Bounded Context. O `backlog.md` não pode ser gerado como "só backend": todo BC com **Web = Sim** recebe a cadeia completa `Frontend Entity → UseCase → Repository → Page → Form` (Leptos).
 
@@ -52,6 +52,7 @@
 | **EP-002** Catalog (BC-01, Core) | **Sim** | **Sim** | **Sim — fase posterior** | CRUD projeto/equipe/tecnologia, vínculos, listagem, dashboard; mobile: home/list/detail/form (R1) |
 | **EP-003** Showcase (BC-02, Supporting) | **Sim** | **Sim** | **Sim — fase posterior (leitura)** | galeria/detalhe público + edição; mobile: galeria/detalhe (R1) |
 | **EP-004** Enablers [TECH] | Sim (`/docs`, `/metrics`) | Não | Não | OpenAPI consolidado + observability |
+| **EP-107** Precificador ML (BC-04 `ml-pricing`, Core — complemento) | **Sim** | **Sim** | **Não** | ofertas, cálculo de margem/preço sugerido, divergências, importação assistida CSV; teto auth Bearer; **sem** escrita/campanhas no Mercado Livre; sem mobile (DEC-030) |
 
 **Legenda**: `Sim` = incluir **todas** as tasks da camada (inside-out). `Não` = não gerar tasks nessa superfície nesta release. `fase posterior` = planejar apenas a subseção descritiva; tasks em R1 (EP-100).
 
@@ -65,6 +66,7 @@
 | Catalog | Sim | Sim | Sim | Sim | R1 |
 | Showcase | Sim | Sim | Sim | Sim | R1 (leitura) |
 | Enablers | n/a | n/a | `api-docs-rs` + middleware | n/a | n/a |
+| ml-pricing (EP-107, complemento) | Sim | Sim | Sim | Sim | Não (fora do MVP) |
 
 ---
 
@@ -137,9 +139,10 @@
 - **Web admin (Leptos)**:
   - Identity: `/login`, `/logout`, `/users`, `/users/new`, `/users/{id}/role`, `/profile`, `/profile/password`.
   - Catalog: `/` (dashboard), `/projects`, `/projects/new`, `/projects/{id}`, `/projects/{id}/edit`, `/teams`, `/teams/new`, `/teams/{id}/edit`, `/technologies`.
-  - Showcase: `/showcase`, `/showcase/{idea}`, `/showcase/{idea}/edit`.
+  - Showcase: `/showcase`, `/showcase/{idea}`, `/showcase/{idea}/edit`, `/protheus`.
+  - Precificador ML (EP-107, complemento): `/pricing`, `/pricing/offers/new`, `/pricing/offers/{id}`, `/pricing/import`, `/pricing/divergences` (todas autenticadas; item "Precificador" no shell).
 - **Mobile (Dioxus — R1)**: LoginScreen, ProfileScreen, HomeScreen, ProjectsList/Detail/FormScreen, ShowcaseGallery/DetailScreen.
-- **Somente API**: `/health`, `/metrics`, `/docs`, mock Protheus (`/mock/protheus/*`).
+- **Somente API**: `/health`, `/metrics`, `/docs`, mock Protheus (`/mock/protheus/*`), `/api/pricing/*` (consumido pela web).
 
 ---
 
@@ -152,3 +155,18 @@
 - [x] EP-000 inclui docker + cicd + shell web (Web≠Nenhum).
 - [x] `ddd-tactical-model.md` tem **Apresentação — Web/Mobile** para os 3 BCs.
 - [x] Triade escolhida: **Rust full-stack (Axum + Leptos + Dioxus)** — não consta na matriz T1–T3/N1–N2 genérica, mas é suportada por `config-fullstack-rust-rs` (equivalente de "full-stack Rust").
+- [x] Complemento EP-107 (`ml-pricing`): API=Sim/Web=Sim/Mobile=Não; reaproveita stack, Identity/`AuthUser`, shell e enablers; sem integração de escrita Mercado Livre (RN-019); cadeia web completa `entity → usecase → repository → page → form-web`.
+
+---
+
+## 9. Complemento — BC-04 `ml-pricing` (EP-107, MVP nº 1)
+
+| Item | Decisão |
+|---|---|
+| Stack | Mesma stack fixa do Hub — backend Rust (Axum + sqlx), web Leptos SSR; **sem** stack nova. |
+| Autenticação | Reaproveita Identity: Bearer JWT (`AuthUser`, `admin`/`member`); sem owner/multi-tenant no MVP (DEC-027). |
+| Persistência | Schema próprio `ml_pricing_offers` (migration futura `0010_ml_pricing_offers.sql`); sem join cross-BC (DEC-029). |
+| Integrações | Somente leitura/importação assistida CSV (ACL); **sem** escrita/campanhas no Mercado Livre, sem Protheus, Catalog Separate Ways (DEC-022/DEC-026/RN-019). |
+| Mobile | **Não** (DEC-030). |
+| Cadeia web | `frontend-entity-leptos` → `frontend-usecase-leptos` → `frontend-repository-leptos` → `frontend-page-leptos` → `frontend-form-leptos`; item "Precificador" no shell. |
+| Fechamento | `test:unit`, `test:coverage` (≥95% domain+app), `test:e2e`, `quality:ci-verify`, `quality:memory-leak` (igual aos épicos do MVP). |
