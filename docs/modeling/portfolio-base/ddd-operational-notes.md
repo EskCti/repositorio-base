@@ -19,7 +19,8 @@ portfolio-base/                     (workspace Cargo)
 │  │     ├─ modules/
 │  │     │  ├─ catalog/             # BC-01 (Core)     domain/application/infrastructure/interfaces
 │  │     │  ├─ showcase/            # BC-02 (Supporting)
-│  │     │  └─ identity/            # BC-03 (Generic)
+│  │     │  ├─ identity/            # BC-03 (Generic)
+│  │     │  └─ ml_pricing/          # BC-04 (Core — precificador ML, complemento EP-107; a criar)
 │  │     ├─ telemetry/              # Observability enabler (/health, /metrics, OTel)
 │  │     ├─ openapi/                # utoipa aggregator (/docs)
 │  │     └─ auth_guard/             # middleware JWT de borda
@@ -68,6 +69,14 @@ portfolio-base/                     (workspace Cargo)
 - Showcase automatiza a **narrativa de arquitetura** para recrutadores/CTOs (vitrine viva), evitando slides manuais.
 - **Atenção:** dashboard de saúde precisa de modelo de leitura eficiente (RNF-001 p95 < 200ms em 10k) → **query SQL agregada**, não carregar todos os aggregates em memória.
 
+### 2.5 Complemento — Precificador/Auditor Mercado Livre (BC-04 `ml-pricing`, EP-107)
+| Dimensão | Análise | Decisão/mitigação |
+|---|---|---|
+| **Pessoas** | Dono é o operador e validador (vendedor ML + drop); equipe pequena; planilha atual é conhecimento tácito na cabeça/arquivo do dono | Validar hipóteses no gate T10/T11; docs de discovery (`elicitation.md`, `requirements.md`) com exemplos numéricos; sem multi-tenant/owner no MVP |
+| **Informação e Tecnologia** | Cálculo financeiro exige determinismo (sem `f64`); dados fiscais (`NCM`/`EAN`/`CSOSN`) não podem ser inventados; planilha real pode conter dados de fornecedor (LGPD) | Centavos `i64` + bps `u32`; `TaxData` sem default; amostras/fixtures sintéticas; importação somente leitura com validação acumulada |
+| **Parceiros e Fornecedores** | Mercado Livre e fornecedores sem contrato/API estável; escrita no ML fora do MVP; sem integração Protheus | ACL de entrada via CSV; porta futura `MarketplaceCatalogPort` apenas de leitura; nenhuma chamada de escrita/campanha (RN-019) |
+| **Fluxos de Valor e Processos** | Planilha de margens tem retrabalho/erro de fórmula e dificulta achar divergências; objetivo é substituí-la pela tela do Hub | Fluxo importar/CRUD → painel de margens → detalhe/simulação → relatório de divergências; critério de pronto objetivo |
+
 ---
 
 ## 3. Mapeamento BC → Módulo → Skill de scaffold
@@ -78,6 +87,7 @@ portfolio-base/                     (workspace Cargo)
 | **BC-01 Catalog** | `crates/api/src/modules/catalog` | `config-new-module-rs` | Core; skills `core-*-rs` + `backend-data-rs`/`backend-controller-rs` |
 | **BC-02 Showcase** | `crates/api/src/modules/showcase` | `config-new-module-rs` | Supporting; reutiliza `core-*-rs`; inclui a capability `protheus-track` (EP-106, DEC-020) |
 | **BC-03 Identity** | `crates/api/src/modules/identity` | `config-new-module-rs` | **Sem `config-auth-rs`** → `core-*-rs` + `backend-controller-rs` |
+| **BC-04 ml-pricing** | `crates/api/src/modules/ml_pricing` | `config-new-module-rs` | Core do precificador ML (EP-107); `core-*-rs` + `backend-data-rs`/`backend-controller-rs`; web `features/ml-pricing` (Leptos); sem mobile (DEC-021/DEC-030) |
 | OpenAPI enabler | `crates/api` (`openapi`) | `api-docs-rs` | transversal |
 | Observability enabler | `crates/api` (`telemetry`) | `config-cicd-rs` + middleware | transversal |
 | Auth guard | `crates/api` (`auth_guard`) | `backend-controller-rs` (middleware) | transversal |
@@ -103,6 +113,7 @@ portfolio-base/                     (workspace Cargo)
 | 4 | **BC-02 Showcase (Supporting)** — seed 20 ideias + leitura/edição + web público | vitrine sobre o catálogo; depende de Catalog (`ProjectRef`) |
 | 5 | Enablers finais — `/docs` consolidado, `/metrics`, traces, CI E2E | RF-012/013; RNF |
 | 6 | **R1** (Gateway, Bulk, Feature Flags, PDF, Observability avançada) | após MVP |
+| 7 | **Complemento — EP-107 Precificador/Auditor ML (BC-04 `ml-pricing`)** | MVP nº 1 do complemento; após discovery/backlog aprovados (`ml-pricer-mvp`), via change `ep-107-ml-pricer` |
 
 > **Nota:** Identity é Generic, mas entra **antes** do Catalog **como enabler de autenticação**. A regra "Core primeiro" aplica-se ao domínio de negócio (Catalog), não à infraestrutura de acesso.
 
@@ -282,6 +293,105 @@ portfolio-base/                     (workspace Cargo)
 - **Impactos:** `idea_number` passa a `1..=24` (rollback operacional exige remover `21..24` antes de voltar o código anterior); `track` é aditivo e imutável; a rota pública `/api/protheus-track` executa 5 chamadas ao mock por acesso (aceito na vitrine local); mobile passa a aceitar `21..24`.
 - **Ações decorrentes:** manter `seed/protheus_track.json` versionado; se um dia houver API real do Protheus, trocar o adapter sem alterar a porta/Showcase; monitorar via span `protheus_track_proof` e métricas por rota.
 
+### DEC-021 — BC `ml-pricing` no monólito modular (EP-107, complemento MVP nº 1)
+- **ID:** DEC-021 · **Data:** 2026-12-30 · **Tema:** Fronteira do BC do precificador
+- **Contexto:** o plano de complemento propõe o precificador/auditor Mercado Livre como MVP nº 1; faltava fixar BC, módulo, rota e superfície web.
+- **Decisão:** criar **BC-04 `ml-pricing`** (Core do produto precificador) como módulo `crates/api/src/modules/ml_pricing` no monólito modular, rota `/api/pricing`, tag `ml-pricing` no OpenAPI e feature web `features/ml-pricing` (Leptos).
+- **Motivação:** domínio/vocabulário/regras próprias (margem/tarifa/frete/divergência) e superfície API+Web sem misturar com o catálogo do Hub (DEC-001/DEC-022).
+- **Participantes/Aprovadores:** dono do portfólio + `domain-architect`.
+- **Impactos:** novo módulo/schema (migration futura `0010_ml_pricing_offers.sql`); sem alteração nos BCs existentes; implementação na change `ep-107-ml-pricer` após `ml-pricer-mvp`.
+- **Ações decorrentes:** seguir `config-new-module-rs` → `core-*-rs` → `backend-data-rs`/`backend-controller-rs` → `api-docs-rs` → `frontend-*-leptos`.
+
+### DEC-022 — Subdomínio SD-07 Core e relações do BC-04
+- **ID:** DEC-022 · **Data:** 2026-12-30 · **Tema:** Subdomínio/context map
+- **Contexto:** definir se o precificador é BC novo ou capability de Catalog, e como conversa com Identity/Catalog/externos.
+- **Decisão:** subdomínio **SD-07 Precificação/Auditoria Mercado Livre** como **Core do produto precificador** (BC-04, 1:1); **Identity OHS/Conformist** (`AuthUser`); **Catalog Separate Ways** no MVP (sem vínculo/join; futura referência por ID via `ProjectLookupPort`/`ProjectRef`); planilha/CSV via **ACL** de importação; Mercado Livre apenas porta futura de **leitura** (fora do MVP); Protheus Separate Ways.
+- **Motivação:** preservar fronteiras e a opção de extração futura; evitar acoplamento prematuro a Catalog/ML (DEC-001/DEC-005).
+- **Participantes/Aprovadores:** dono + `domain-architect`.
+- **Impactos:** cartografia atualizada em `ddd-strategic-model.md` §3/§4/§5.4; nenhum dado de outro BC compartilhado.
+- **Ações decorrentes:** validar vínculo ao Catalog no gate (PEND-016); se confirmado, T08/T09.
+
+### DEC-023 — Modelagem monetária determinística
+- **ID:** DEC-023 · **Data:** 2026-12-30 · **Tema:** Representação de dinheiro/percentual
+- **Contexto:** planilha usa decimais; `f64` introduz erro de arredondamento em margem/preço.
+- **Decisão:** dinheiro em **centavos `i64`** (BRL) e percentuais/tarifa/margem em **basis points `u32`** (10.000 = 100%); aritmética inteira com `i128` intermediário; arredondamento **half-up** `[suposição]` (PEND-018); **`f64` proibido** em cálculo/financeiro.
+- **Motivação:** determinismo, testes estáveis e ausência de `NaN`/infinito.
+- **Participantes/Aprovadores:** dono + `domain-architect`.
+- **Impactos:** VOs `Money`/`BasisPoints`; colunas `*_cents`/`*_bps`; contrato HTTP em centavos/bps.
+- **Ações decorrentes:** confirmar arredondamento no gate; testes com cenários A–F e tolerância de 1 bp.
+
+### DEC-024 — Fórmula provisória de margem e preço sugerido (`[suposição]`)
+- **ID:** DEC-024 · **Data:** 2026-12-30 · **Tema:** Regras de cálculo
+- **Contexto:** fórmula exata da planilha do dono não foi validada (PEND-009/010/012).
+- **Decisão:** adotar como hipótese: `você recebe = preço − tarifa − frete`; `lucro = você recebe − custo`; `margem = lucro / preço de venda`; `preço sugerido = (custo + frete + tarifa fixa) / (1 − tarifa % − margem alvo)`; denominador ≤ 0 → `DomainErrors`; impostos fora do MVP (PEND-011).
+- **Motivação:** permite modelar VOs/domain services/testes e o backlog sem bloquear; hipótese fica explícita para validação no gate T10/T11.
+- **Participantes/Aprovadores:** dono (validação pendente).
+- **Impactos:** `MarginCalculator`/`PricingPolicy`; RN-011/RN-012/RN-013; cenários A–H.
+- **Ações decorrentes:** validar com exemplos reais (PEND-017); mudança de fórmula após o gate entra por T08/T09.
+
+### DEC-025 — Dados fiscais sempre da fonte, sem default
+- **ID:** DEC-025 · **Data:** 2026-12-30 · **Tema:** Dados fiscais
+- **Contexto:** plano exige "valor fiscal nunca inventado" (`NCM`/`EAN`/`CSOSN`).
+- **Decisão:** `TaxData` opcional (`Ncm`/`Ean`/`Csosn`), validado por formato quando presente `[suposição]` (PEND-014); campo vazio = ausente (`None`/`NULL`), **nunca** valor padrão/derivado; ausência gera divergência `MissingTaxData`; formato inválido é rejeitado na entrada/importação (`InvalidTaxData` reservado ao diagnóstico).
+- **Motivação:** confiabilidade fiscal e coerência com o mock Protheus (EP-106).
+- **Participantes/Aprovadores:** dono.
+- **Impactos:** VOs `Ncm`/`Ean`/`Csosn`; RN-015; importação; `DivergencePolicy`.
+- **Ações decorrentes:** confirmar formatos/obrigatoriedade no gate; testes de ausência/invalidade.
+
+### DEC-026 — Importação assistida somente leitura via CSV
+- **ID:** DEC-026 · **Data:** 2026-12-30 · **Tema:** Entrada de dados
+- **Contexto:** substituir a planilha sem digitação manual; sem API oficial do ML estável no MVP.
+- **Decisão:** importação assistida em `POST /api/pricing/import` (`multipart/form-data`, `text/csv`) com cabeçalho canônico de 11 colunas, validação acumulada por linha/coluna, `upsert` por `code` `[suposição]` e relatório de linhas rejeitadas; **somente leitura** — sem escrita/ajuste automático/campanhas no Mercado Livre; sem export CSV/PDF no MVP `[suposição]` (PEND-016).
+- **Motivação:** v1 segura e barata; porta `OfferImportPort` isola o parser.
+- **Participantes/Aprovadores:** dono.
+- **Impactos:** RN-017; `OfferImportPort`/`ImportOffersUseCase`; web `/pricing/import`; limites `PRICING_IMPORT_MAX_BYTES`/`PRICING_IMPORT_MAX_ROWS`.
+- **Ações decorrentes:** confirmar formato real da planilha (PEND-012) e upload vs colar/export (PEND-016).
+
+### DEC-027 — Acesso autenticado compartilhado (sem owner/multi-tenant)
+- **ID:** DEC-027 · **Data:** 2026-12-30 · **Tema:** Autorização/escopo
+- **Contexto:** não estava definido se o precificador é por owner ou compartilhado.
+- **Decisão:** todas as rotas exigem Bearer JWT (`AuthUser`); usuários `admin` e `member` podem ler/criar/editar/excluir/simular/importar; sem escopo por dono nem multi-tenant no MVP `[suposição]` (PEND-015); nenhuma rota pública.
+- **Motivação:** consistente com DEC-018 (Catalog) e com o uso solo/equipe pequena do dono.
+- **Participantes/Aprovadores:** dono (validação pendente).
+- **Impactos:** RN-018; handlers com `AuthUser`; E2E 401.
+- **Ações decorrentes:** confirmar no gate; se owner/multi-tenant entrar, T08/T09.
+
+### DEC-028 — Eventos internos no BC-04 como structs (sem bus)
+- **ID:** DEC-028 · **Data:** 2026-12-30 · **Tema:** Eventos de domínio
+- **Contexto:** coerência com DEC-017 (eventos do Catalog como structs, sem bus).
+- **Decisão:** `OfferUpdated` e `OfferDivergenceDetected` são **structs internas** em `ml_pricing/domain/events.rs`, sem publicação/broker no MVP.
+- **Motivação:** sem consumidor cross-context claro no MVP; evita infraestrutura prematura.
+- **Participantes/Aprovadores:** dono + `domain-architect`.
+- **Impactos:** §7 do tático (eventos consolidados); nenhuma dependência de mensageria.
+- **Ações decorrentes:** reavaliar bus quando houver consumidor real (R2).
+
+### DEC-029 — Persistência com ownership de schema do BC-04
+- **ID:** DEC-029 · **Data:** 2026-12-30 · **Tema:** Persistência/migrations
+- **Contexto:** DEC-001 exige ownership de schema por BC e proíbe join cross-BC.
+- **Decisão:** tabela `ml_pricing_offers` (schema próprio), migration `0010_ml_pricing_offers.sql`; colunas em centavos/bps; `code` único; `ncm`/`ean`/`csosn` nullable; sem FK/join cross-BC.
+- **Motivação:** isolamento do BC e portabilidade futura.
+- **Participantes/Aprovadores:** dono + `domain-architect`.
+- **Impactos:** migration aditiva na implementação; read models CQRS com SQL do próprio schema.
+- **Ações decorrentes:** criar migration apenas em `ep-107-ml-pricer`.
+
+### DEC-030 — Web do precificador em Leptos SSR; mobile fora do MVP
+- **ID:** DEC-030 · **Data:** 2026-12-30 · **Tema:** Superfícies de entrega
+- **Contexto:** perfil de entrega do Hub e custo do mobile.
+- **Decisão:** **API = Sim**, **Web admin = Sim** (`/pricing`, `/pricing/offers/new`, `/pricing/offers/{id}`, `/pricing/import`, `/pricing/divergences`; item "Precificador" no shell, `RequireAuth`), **Mobile = Não** no MVP.
+- **Motivação:** o critério de pronto é substituir a planilha na operação do dono via web; mobile não agrega ao MVP.
+- **Participantes/Aprovadores:** dono.
+- **Impactos:** `delivery-profile.md`; `features/ml-pricing`; sem tasks mobile no EP-107.
+- **Ações decorrentes:** cadeia `frontend-entity-leptos → usecase → repository → page → form-leptos` no backlog.
+
+### DEC-031 — Contrato, OpenAPI e observabilidade do BC-04
+- **ID:** DEC-031 · **Data:** 2026-12-30 · **Tema:** Contrato/telemetria
+- **Contexto:** padrão do Hub (EP-004/EP-105) exige OpenAPI, métricas e spans por BC.
+- **Decisão:** endpoints do BC em `/api/pricing/*` com Bearer JWT, erros `{errors:[...]}` (RN-008), OpenAPI tag `ml-pricing` em `/docs`, span `pricing_calculate`/`pricing_import` e contadores `pricing_*` em `/metrics`; limites de importação via env (`PRICING_IMPORT_MAX_BYTES`, `PRICING_IMPORT_MAX_ROWS`).
+- **Motivação:** consistência com EPs existentes e requisito de vitrine técnica (RNF-019/021).
+- **Participantes/Aprovadores:** dono + `domain-architect`.
+- **Impactos:** `openapi`/`telemetry`/`config.rs` na implementação; E2E de contrato.
+- **Ações decorrentes:** incluir nas tasks `interface:docs` e `quality` do EP-107.
+
 ---
 
 ## 6. Dúvidas e Pendências (T07)
@@ -296,8 +406,18 @@ portfolio-base/                     (workspace Cargo)
 | **PEND-006** | Migrações: `sqlx` puro (`sqlx::migrate!`) vs `sqlx-cli` no CI | Ação | requirements.md | Baixo — pipeline/CI | ddd-implementer | EP-000 | Aberta |
 | **PEND-007** | `web-leptos` consome a API via HTTP (`reqwest`/server fns) ou chama o domínio in-process no SSR? | Dúvida | apresentação | **Médio** — define `frontend-repository-leptos` vs server fn direto | ddd-lead | Fase 2/3 | Resolvida (Fase 2 — `web-leptos` consome a API Axum via HTTP com `frontend-repository-leptos`; DEC-015) |
 | **PEND-008** | Escopo de unicidade de `TechTag`: catálogo global de tecnologias vs tags livres por projeto | Dúvida | RN-005 | Baixo/Médio — modelo `Technology` | dono | Fase 2 | Resolvida (Fase 2 — `Technology` é catálogo global normalizado com unicidade global; DEC-016) |
+| **PEND-009** | Margem calculada sobre o preço de venda ou sobre o "você recebe"? | Regra | RF-016 / RN-011 | **Alto** — muda fórmula, preço sugerido, divergência e testes | dono do portfólio | Gate T10/T11 (antes de `ep-107-ml-pricer`) | Aberta — `[suposição]` sobre preço de venda; próxima ação: confirmar com exemplos reais |
+| **PEND-010** | Tarifa do ML percentual/fixa/ambas (por categoria/faixa)? Frete fixo por item/pedido/calculado? Há subsídio? | Regra | RF-016/017 / RN-011/012 | **Alto** — altera VOs `MarketplaceFee`/`ShippingCost` e fórmula | dono do portfólio | Gate T10/T11 | Aberta — `[suposição]` percentual + fixa; frete fixo por item; confirmar por categoria |
+| **PEND-011** | Impostos entram no cálculo do MVP? | Escopo | plano/design | **Médio** — pode adicionar alíquota/campo e nova fórmula | dono do portfólio | Gate T10/T11 | Aberta — `[suposição]` fora do MVP; se entrar, T08/T09 |
+| **PEND-012** | Formato exato da planilha (colunas/abas/fórmulas) e múltiplos custos por quantidade/faixa? | Validação | análise da planilha | **Alto** — define contrato de importação e VOs | dono do portfólio | Gate T10/T11 | Aberta — `[suposição]` CSV 11 colunas (`spreadsheet-analysis.md`); custo único; dono enviar amostra anonimizada |
+| **PEND-013** | Critério de "divergência de anúncio" e severidades. | Regra | RF-019 / RN-016 | **Médio** — afeta relatório, UI e testes | dono do portfólio | Gate T10/T11 | Aberta — `[suposição]` RN-016 (Loss Critical; gap 500 bps High/Medium; MissingCost Medium; fiscal Low); confirmar limiares |
+| **PEND-014** | Dados fiscais obrigatórios/formatos e origem (`NCM`/`EAN`/`CSOSN`). | Regra | RF-021 / RN-015 | **Médio** — validação de VOs e divergência | dono do portfólio | Gate T10/T11 | Aberta — `[suposição]` NCM 8, EAN GTIN 8/12/13/14, CSOSN 3 dígitos; todos opcionais, sem default; sempre da fonte |
+| **PEND-015** | Precificador compartilhado ou por usuário/owner? Multi-tenant? | Decisão | RF-023 / RN-018 | **Médio** — afeta autorização, schema e queries | dono do portfólio | Gate T10/T11 | Aberta — `[suposição]` compartilhado `admin`/`member`, sem owner/multi-tenant (DEC-027) |
+| **PEND-016** | Importação por upload/colar? Export CSV/PDF no MVP? Vínculo ao Catalog? | Decisão | RF-020 / RN-017 | **Médio** — afeta endpoints, web e escopo | dono do portfólio | Gate T10/T11 | Aberta — `[suposição]` upload CSV multipart; export fora; Catalog Separate Ways (DEC-026) |
+| **PEND-017** | Quais exemplos reais de margem/preço viram testes de aceitação? | Validação | design/Open Questions | **Médio** — fixtures e critérios | dono do portfólio | Início de `ep-107-ml-pricer` | Aberta — `[suposição]` cenários A–H; dono trocar/adicionar com números reais anonimizados |
+| **PEND-018** | Arredondamento e limites numéricos (centavos/bps). | Regra | RN-013 | **Baixo/Médio** — diferença de 1 centavo/bp | dono + `ddd-implementer` | Início de `ep-107-ml-pricer` | Aberta — `[suposição]` half-up determinístico inteiro; validar com cenários B/C |
 
-> Nenhuma pendência **impede** o início do backlog de bootstrap (EP-000) e do scaffold de domínio (VOs/entities). Pendências de impacto **Alto/Médio** devem ser resolvidas/decididas na Fase 2 antes das stories correspondentes.
+> Nenhuma pendência **impede** o início do backlog de bootstrap (EP-000) e do scaffold de domínio (VOs/entities). Pendências de impacto **Alto/Médio** devem ser resolvidas/decididas na Fase 2 antes das stories correspondentes. **Complemento `ml-pricing`:** PEND-009..PEND-017 têm responsável, marco (gate T10/T11 ou início de `ep-107-ml-pricer`) e próxima ação; nenhuma crítica sem plano.
 
 ---
 
@@ -312,6 +432,13 @@ portfolio-base/                     (workspace Cargo)
 | Monólito modular "vira" monólito em espaguete | Média | Alto | Lint de dependência de camada; proibir join cross-BC; portas entre módulos (DEC-001, RNF-011) |
 | `web-leptos` × API (latência/duplicação) | Média | Baixo/Médio | Definir estratégia SSR (PEND-007) |
 | Sem credenciais Protheus → mock divergente do real | Baixa | Médio | ACL no R1; contrato documentado e versionado |
+| Fórmula/tarifa/frete do precificador divergente da prática do dono | Média | Alto | Validar com exemplos numéricos no gate T10/T11; hipóteses `[suposição]`/PEND-009/010/012; mudança após o gate via T08/T09 |
+| Planilha real heterogênea (colunas, vírgula decimal, abas, fórmulas) | Média | Médio | Amostra anonimizada + contrato mínimo de importação + validação/relatório de erros |
+| Dados fiscais incompletos/conflitantes | Média | Médio | `NCM`/`EAN`/`CSOSN` sempre da fonte, sem default; ausência/invalidade vira divergência/erro (RN-015) |
+| Dependência de API do Mercado Livre sem contrato estável | Média | Médio | v1 somente leitura/importação CSV; porta futura só leitura; sem escrita/campanhas (RN-019) |
+| Dispersão entre Hub, precificador ML e Protheus | Média | Médio | Foco no MVP nº 1 do plano; 20 ideias seguem vitrine; nada novo sem cliente pagante |
+| LGPD/dados de fornecedor na planilha | Média | Médio | Não versionar planilha real; amostras/fixtures sintéticas (RNF-023) |
+| Escopo/estimativa do precificador superestimado por hipóteses | Média | Médio | Gate T10/T11 antes de aprovar; dúvidas viram PEND/fora do MVP |
 
 ---
 
@@ -325,13 +452,27 @@ portfolio-base/                     (workspace Cargo)
 | Linguagem ubíqua por BC (Projeto/Equipe/Membro/TechTag/Período/Status/Showcase/Owner/Role) | ✅ |
 | Modelo tático por BC (VOs, entities, aggregates, invariantes, services, events, ports) | ✅ |
 | Superfícies de entrega + apresentação Web/Mobile por BC | ✅ |
-| RN-001..RN-009 cobertas como invariantes/regras explícitas | ✅ (§7.1 do tático) |
+| RN-001..RN-009 cobertas como invariantes/regras explícitas | ✅ (§8.1 do tático; RN-010..RN-019 do BC-04 também) |
 | Enablers (OpenAPI/Observability/Auth guard) e Protheus esclarecidos | ✅ (DEC-004, DEC-009) |
-| Mapeamento artefato → skill Rust | ✅ (§8 do tático) |
+| Mapeamento artefato → skill Rust | ✅ (§9 do tático) |
 | Topologia + justificativa + 4 dimensões | ✅ |
-| T06 e T07 registrados | ✅ (DEC-001..010, PEND-001..008) |
+| T06 e T07 registrados | ✅ (DEC-001..DEC-031, PEND-001..PEND-018) |
 
 **Veredito:** 🟢 **PRONTO para o `delivery-planner` (Fase 2)**, com a ressalva de que **PEND-001, PEND-002, PEND-003 e PEND-007** (impacto Alto/Médio) devem ser decididas no início da Fase 2, antes das stories de arquivamento, membros, owner e apresentação web. Nenhuma delas bloqueia o **EP-000 Bootstrap** nem o scaffold de domínio (VOs/entities).
+
+### 8.1 Veredito do complemento — BC-04 `ml-pricing` (gate modelagem → backlog)
+| Critério do gate | Situação |
+|---|---|
+| BC/subdomínio (`SD-07` Core → `BC-04 ml-pricing`) com cardinalidade 1:1 justificada | ✅ (DEC-021/DEC-022) |
+| Context map (Identity OHS/Conformist; Catalog Separate Ways; planilha/ML via ACL somente leitura) | ✅ (`ddd-strategic-model.md` §4) |
+| Linguagem ubíqua do BC | ✅ (`ddd-strategic-model.md` §5.4) |
+| Modelo tático (VOs, `Offer`, services, eventos, portas, read models) | ✅ (`ddd-tactical-model.md` BC-04) |
+| Superfícies API+Web (Mobile = Não) e apresentação web | ✅ (DEC-030) |
+| Dinheiro/percentual sem `f64`; dados fiscais sem default; fórmulas com exemplo numérico | ✅ (RN-010..RN-015, cenários A–H) |
+| T06/T07 do complemento com responsável/prazo/status | ✅ (DEC-021..DEC-031; PEND-009..PEND-018) |
+| Sem código nesta fase | ✅ (somente docs/openspec) |
+
+**Veredito do complemento:** 🟢 **PRONTO para o backlog EP-107** (`ml-pricer-mvp`), com as hipóteses `[suposição]` (PEND-009..PEND-018) validadas no gate T10/T11 antes da change `ep-107-ml-pricer`.
 
 ---
 
@@ -341,3 +482,4 @@ portfolio-base/                     (workspace Cargo)
 2. **Resolver T07** de impacto Alto/Médio (PEND-001/002/003/007) no início da Fase 2.
 3. **Bootstrap (Fase 3):** `config-project-rs` → `config-shared-core-rs` → `config-sqlx-rs` → `config-project-leptos` → `config-mobile-dioxus-rs` → docker/CI → `config-agents-md`.
 4. **Core Catalog (Fase 4):** inside-out conforme §3 e §4 deste documento.
+5. **Complemento `ml-pricing` (EP-107):** discovery/modelagem/backlog na change `ml-pricer-mvp` (em fechamento); após o gate T10/T11, implementar pela change `ep-107-ml-pricer` (inside-out em `crates/api/src/modules/ml_pricing` + `crates/web-leptos/src/features/ml-pricing`, migration `0010_ml_pricing_offers.sql`).
