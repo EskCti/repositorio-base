@@ -6,6 +6,7 @@ pub mod bulk;
 pub mod catalog;
 pub mod flags;
 pub mod identity;
+pub mod ml_pricing;
 pub mod observability;
 pub mod pdf;
 pub mod protheus;

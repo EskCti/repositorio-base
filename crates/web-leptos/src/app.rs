@@ -15,6 +15,9 @@ use crate::features::identity::presentation::pages::{
 #[cfg(target_arch = "wasm32")]
 use crate::features::identity::presentation::session_context::load_stored_session;
 use crate::features::identity::presentation::session_context::SessionContext;
+use crate::features::ml_pricing::presentation::pages::{
+    OfferDetailPage, OfferNewPage, PricingDivergencesPage, PricingImportPage, PricingPage,
+};
 use crate::features::observability::presentation::pages::ObservabilityPage;
 use crate::features::pdf::presentation::pages::PdfPage;
 use crate::features::protheus::presentation::pages::ProtheusTrackPage;
@@ -72,6 +75,11 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/flags/:id") view=FlagEditPage/>
                     <Route path=path!("/pdf") view=PdfPage/>
                     <Route path=path!("/observability") view=ObservabilityPage/>
+                    <Route path=path!("/pricing") view=PricingPage/>
+                    <Route path=path!("/pricing/offers/new") view=OfferNewPage/>
+                    <Route path=path!("/pricing/offers/:id") view=OfferDetailPage/>
+                    <Route path=path!("/pricing/import") view=PricingImportPage/>
+                    <Route path=path!("/pricing/divergences") view=PricingDivergencesPage/>
 
                     // US-014 — Identity web admin
                     <Route path=path!("/login") view=LoginPage/>
