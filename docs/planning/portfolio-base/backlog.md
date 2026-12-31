@@ -27,7 +27,7 @@
 - **EP-004 [TECH]**: Enablers (OpenAPI + Observability) — 8 pts.
 
 ### Complemento — MVP nº 1 (EP-107, 50 pts)
-- **EP-107 [MVP]**: Precificador/Auditor Mercado Livre (BC-04 `ml-pricing`, Core) — 6 stories (US-050..US-055) — 🕒 backlog pronto (`ml-pricer-mvp`; implementação na change `ep-107-ml-pricer` após gate T10/T11).
+- **EP-107 [MVP]**: Precificador/Auditor Mercado Livre (BC-04 `ml-pricing`, Core) — 6 stories (US-050..US-055) — ✅ implementado (`ep-107-ml-pricer`, 2026-12-31).
 
 ### Release 2 — R1 (fora do MVP — Won't)
 - **EP-100 [TECH/funcional]**: Mobile Dioxus (Login, Perfil, Projects, Showcase) — ✅ implementado (ver §EP-100).
@@ -784,32 +784,32 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 ## EP-107 [MVP]: Precificador/Auditor Mercado Livre
 
 **Descrição**: MVP nº 1 do complemento (`docs/planning/plano-complemento-portfolio-hub.md`) — novo BC `ml-pricing` no monólito (API + Web) para substituir a planilha de margens do dono: ofertas/anúncios com custo do fornecedor, tarifa, frete, "você recebe", margem alvo, preço atual/sugerido, relatório de divergências e importação assistida CSV. Dados fiscais (`NCM`/`EAN`/`CSOSN`) sempre da fonte, sem default.
-**BC/SD**: BC-04 `ml-pricing` (SD-07 Core do produto precificador) · `crates/api/src/modules/ml_pricing` · `crates/web-leptos/src/features/ml-pricing` · rota `/api/pricing`
+**BC/SD**: BC-04 `ml-pricing` (SD-07 Core do produto precificador) · `crates/api/src/modules/ml_pricing` · `crates/web-leptos/src/features/ml_pricing` · rota `/api/pricing`
 **Dependências**: EP-000, EP-001, EP-004 (Identity/JWT, shared-kernel, tooling/observabilidade); EP-002/EP-003 **não** são dependência de dados (Catalog Separate Ways — DEC-022)
 **Release**: `MVP complemento` (MVP nº 1)
-**OpenSpec (planejamento/backlog)**: `ml-pricer-mvp` (skip_specs) · **OpenSpec (implementação)**: `ep-107-ml-pricer` (a propor após o backlog aprovado)
+**OpenSpec (planejamento/backlog)**: `ml-pricer-mvp` (skip_specs) · **OpenSpec (implementação)**: `ep-107-ml-pricer` (implementada)
 **Critério de pronto**: a planilha de margens atual do dono é **substituída pela tela do Hub** (importar/cadastrar ofertas → painel de margens → detalhe/simulação com preço sugerido → relatório de divergências), com cenários A–H verdes, cobertura ≥95% domain+application, E2E do fluxo crítico, `/docs`/`/metrics` e memory-check.
 **Escopo**: RF-015..RF-023 (ofertas, cálculo, preço sugerido, divergências, importação CSV, dados fiscais, web admin, API/OpenAPI/telemetria).
 **Fora do escopo**: escrita/ajuste automático de anúncio, campanhas e publicação no Mercado Livre; API real do ML/fornecedor; impostos; mobile; multi-tenant/owner; vínculo ao Catalog; exportação CSV/PDF; múltiplos custos por faixa/quantidade.
 **Telas (web)**: `/pricing`, `/pricing/offers/new`, `/pricing/offers/{id}`, `/pricing/import`, `/pricing/divergences`; item "Precificador" no shell (todas sob `RequireAuth`).
 **Dados/hipóteses**: `docs/discovery/ml-pricer/*`; PEND-009..PEND-018 validadas no gate T10/T11 (`docs/discovery/ml-pricer/validation.md`).
-**Status (2026-12-30)**: 🕒 **Backlog pronto** (discovery/modelagem/backlog em `ml-pricer-mvp`; 0/34 tasks de implementação executadas — próxima change `ep-107-ml-pricer`).
+**Status (2026-12-31)**: ✅ **Implementado (backend + web)** — `crates/api/src/modules/ml_pricing` (VOs/`Offer`/`MarginCalculator`/`DivergencePolicy`, portas, use cases/queries, sqlx, CSV ACL, migration `0010_ml_pricing_offers.sql`, endpoints `/api/pricing/*` com `AuthUser`, OpenAPI `ml-pricing`, métricas `pricing_*`, spans `pricing_calculate`/`pricing_import`), web `crates/web-leptos/src/features/ml_pricing` (`/pricing`, `/pricing/offers/new`, `/pricing/offers/{id}`, `/pricing/import`, `/pricing/divergences` + item "Precificador"), testes unitários (≥95% domain+application) e E2E `ml_pricing_e2e.rs`; PEND-009..PEND-018 confirmadas em 2026-12-31 (`validation.md`).
 
 ### US-050: VOs + aggregate `Offer` (gestão de ofertas/anúncios)
 > Como dono/operador, quero cadastrar/editar/listar/detalhar/excluir ofertas com custo, tarifa, frete, preço, margem alvo e dados fiscais validados, para refletir a operação real sem erro manual.
 **Bloqueada por**: US-001, US-004, US-010
 **Telas e fluxos (web)**: `/pricing/offers/new` (criar, `POST /api/pricing/offers`, form Sim); `/pricing/offers/{id}` (detalhe/editar/excluir, `GET/PUT/DELETE /api/pricing/offers/{id}`, form Sim).
 
-- [ ] `domain:vo` VOs de `ml-pricing` (~3h)
+- [x] `domain:vo` VOs de `ml-pricing` (~3h)
   - **Agent:** `Core Value Object (Rust)`
   - **Prompt:** "Crie em `crates/api/src/modules/ml_pricing/domain/value_objects` os VOs `OfferId`, `OfferCode` (trim+maiúsculas, 1..=64), `ProductTitle` (2..=200), `Money` (centavos `i64`, sem `f64`), `BasisPoints` (`u32`, 0..=10.000), `SupplierCost` (≥0), `MarketplaceFee` (percent_bps+fixed_cents ≥0), `ShippingCost` (≥0), `SalePrice` (>0), `TargetMargin` (0..=10.000), `Ncm` (8 dígitos), `Ean` (GTIN 8/12/13/14), `Csosn` (3 dígitos), `TaxData` (opcionais, sem default), `OfferStatus` (`Active`/`Inactive`), `DivergenceKind` e `DivergenceSeverity`. Retorne `DomainResult` acumulando a lista completa de erros (RN-010/RN-014/RN-015)."
-- [ ] `domain:entity` Aggregate `Offer` (~3h)
+- [x] `domain:entity` Aggregate `Offer` (~3h)
   - **Agent:** `Core Entity (Rust)`
   - **Prompt:** "Crie o aggregate root `Offer` (id, code, title, supplier_cost, fee, shipping_cost, current_price, target_margin, tax_data, status, created_at/updated_at) com `create`/`reconstitute`/`update_*`/`activate`/`deactivate`, validação acumulada (`DomainErrors`, RN-008/RN-014) e `code` normalizado; `tax_data` nunca recebe default (RN-015); sem referências a outros BCs."
-- [ ] `domain:repository` Portas de `ml-pricing` (~2h)
+- [x] `domain:repository` Portas de `ml-pricing` (~2h)
   - **Agent:** `Core Repository (Rust)`
   - **Prompt:** "Defina traits assíncronas em `domain/ports`: `OfferRepository` (`save`, `find_by_id`, `find_by_code`, `delete`), `OfferReadRepository` CQRS (`list(filter, page) -> Page<OfferSummary>`, `find_detail(id)`, `list_divergences(filter, page) -> Page<DivergenceView>`), `OfferImportPort` (`parse_csv(bytes) -> Vec<ImportRow>`) e a porta futura `MarketplaceCatalogPort` (leitura, sem adapter no MVP). Sem Axum/sqlx no domínio."
-- [ ] `test:unit` Testes de VOs/`Offer` (~2h)
+- [x] `test:unit` Testes de VOs/`Offer` (~2h)
   - **Agent:** `Unit Tests (Rust)`
   - **Prompt:** "Teste cenários A/G/H de `docs/discovery/ml-pricer/elicitation.md`: oferta válida; custo zero; `NCM=123`/`EAN=123`/`CSOSN=12` → 3 erros acumulados; preço ≤0/margem >100% → lista completa; `tax_data` vazio permanece `None`; `code` normalizado."
 
@@ -818,22 +818,22 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 **Bloqueada por**: US-050
 **Telas e fluxos (web)**: `/pricing/offers/{id}` (bloco de cálculo + simular, `GET /api/pricing/offers/{id}`, `POST /api/pricing/simulate`, form Parcial); `/pricing` (colunas de margem/sugerido, `GET /api/pricing/offers`).
 
-- [ ] `domain:service` `MarginCalculator`/`PricingPolicy` (~3h)
+- [x] `domain:service` `MarginCalculator`/`PricingPolicy` (~3h)
   - **Agent:** `Core Domain Service (Rust)`
   - **Prompt:** "Implemente o domain service puro `MarginCalculator` com aritmética inteira (`i128` intermediário, sem `f64`): `you_receive = preço − tarifa% − tarifa_fixa − frete`; `profit = you_receive − custo`; `margin_bps = round_half_up(profit*10000/preço)`; `suggested_price = round_half_up((custo+frete+tarifa_fixa)*10000/(10000−fee_bps−target_margin_bps))`; denominador ≤0 → `DomainErrors` (nunca NaN/infinito). Marcar `[suposição]` RN-011/012/013 (PEND-009/010/012/018)."
-- [ ] `app:dto` DTOs de `ml-pricing` (~2h)
+- [x] `app:dto` DTOs de `ml-pricing` (~2h)
   - **Agent:** `Core DTO (Rust)`
   - **Prompt:** "Crie `OfferInDTO`, `OfferOutDTO`, `OfferSummaryDTO`, `PricingSimulationInDTO/OutDTO`, `OfferImportReportDTO`/`ImportRowErrorDTO`, `DivergenceOutDTO`/`DivergenceReportDTO` com serde + `ToSchema` (utoipa), usando centavos/bps."
-- [ ] `app:usecase` `Create/Update/DeleteOfferUseCase` (~3h)
+- [x] `app:usecase` `Create/Update/DeleteOfferUseCase` (~3h)
   - **Agent:** `Core Use Case (Rust)`
   - **Prompt:** "Crie os use cases de criação/edição/exclusão de `Offer` via `OfferRepository`; validar VOs/aggregate com lista completa de erros (RN-008/RN-014); garantir `code` único (conflito → erro de domínio mapeado a 409); aplicar `AuthUser` (RN-018)."
-- [ ] `app:usecase` `SimulatePricingUseCase` (~2h)
+- [x] `app:usecase` `SimulatePricingUseCase` (~2h)
   - **Agent:** `Core Use Case (Rust)`
   - **Prompt:** "Crie `SimulatePricingUseCase` que valida a entrada (VOs, sem persistir), chama `MarginCalculator` e `DivergencePolicy` e retorna `PricingSimulationOutDTO` (você recebe, lucro, margem bps, preço sugerido, divergências). Erros acumulados (RN-008)."
-- [ ] `app:query` `GetOfferQuery` + `ListOffersQuery` (~2h)
+- [x] `app:query` `GetOfferQuery` + `ListOffersQuery` (~2h)
   - **Agent:** `Core Query CQRS (Rust)`
   - **Prompt:** "Crie queries CQRS de detalhe (oferta + cálculo + divergências) e listagem paginada/filtrada (code/título/severidade/status) usando `OfferReadRepository` e `MarginCalculator`/`DivergencePolicy`."
-- [ ] `test:unit` Testes de cálculo/use cases/query (~3h)
+- [x] `test:unit` Testes de cálculo/use cases/query (~3h)
   - **Agent:** `Unit Tests (Rust)`
   - **Prompt:** "Teste `MarginCalculator` nos cenários A/B/C/E/F (valores exatos) e D (erro de domínio); simulação sem persistência; CRUD de oferta (duplicidade/erros acumulados); listagem/filtros/paginação."
 
@@ -842,13 +842,13 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 **Bloqueada por**: US-051
 **Telas e fluxos (web)**: `/pricing/divergences` (filtrar/listar por severidade/tipo, `GET /api/pricing/divergences`, filtros; link para `/pricing/offers/{id}`).
 
-- [ ] `domain:service` `DivergencePolicy` (~2h)
+- [x] `domain:service` `DivergencePolicy` (~2h)
   - **Agent:** `Core Domain Service (Rust)`
   - **Prompt:** "Implemente `DivergencePolicy` puro com RN-016 `[suposição]`: `Loss` (lucro <0) Critical; `MarginBelowTarget` High se gap ≥500 bps / Medium se <500 bps; `MissingCost` (custo=0) Medium; `MissingTaxData` Low; `InvalidTaxData` Low (diagnóstico). Sem I/O; retorna lista de divergências."
-- [ ] `app:query` `ListDivergencesQuery` (~2h)
+- [x] `app:query` `ListDivergencesQuery` (~2h)
   - **Agent:** `Core Query CQRS (Rust)`
   - **Prompt:** "Crie `ListDivergencesQuery` paginada/filtrada por `severity`/`kind` via `OfferReadRepository::list_divergences`, com ordenação estável e link/ids da oferta; combine com `MarginCalculator`/`DivergencePolicy`."
-- [ ] `test:unit` Testes de `DivergencePolicy`/query (~2h)
+- [x] `test:unit` Testes de `DivergencePolicy`/query (~2h)
   - **Agent:** `Unit Tests (Rust)`
   - **Prompt:** "Teste cenários E (`Loss`/Critical), F (`MarginBelowTarget`/Medium e High quando gap ≥500 bps), G (`MissingCost`/Medium + `MissingTaxData`/Low); oferta sem divergência não aparece; filtros por severity/kind."
 
@@ -857,13 +857,13 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 **Bloqueada por**: US-050
 **Telas e fluxos (web)**: `/pricing/import` (upload/colagem CSV + relatório de erros, `POST /api/pricing/import`, form Sim).
 
-- [ ] `app:usecase` `ImportOffersUseCase` (~3h)
+- [x] `app:usecase` `ImportOffersUseCase` (~3h)
   - **Agent:** `Core Use Case (Rust)`
   - **Prompt:** "Crie `ImportOffersUseCase` que usa `OfferImportPort::parse_csv`, valida linhas/colunas com `Offer`/VOs acumulando erros (RN-014), faz `upsert` por `code` das linhas válidas (`OfferRepository`) e retorna `OfferImportReportDTO` (`totalRows/acceptedRows/rejectedRows/errors[{line,field,message}]`); linha inválida não persiste parcialmente; respeita limites (`PRICING_IMPORT_MAX_BYTES`/`MAX_ROWS` → 413/400)."
-- [ ] `infra:adapter` `CsvOfferImportSource` + limites config (~2h)
+- [x] `infra:adapter` `CsvOfferImportSource` + limites config (~2h)
   - **Agent:** `Backend Data (Rust)`
   - **Prompt:** "Implemente `CsvOfferImportSource` (ACL CSV) em `infrastructure`: cabeçalho canônico de 11 colunas (`spreadsheet-analysis.md`), parser decimal → centavos/bps sem `f64`, UTF-8/BOM, vírgula/ponto, linhas vazias/duplicadas, erros por linha/campo; limites `PRICING_IMPORT_MAX_BYTES`/`PRICING_IMPORT_MAX_ROWS` em `config.rs`."
-- [ ] `test:unit` Testes de importação (~2h)
+- [x] `test:unit` Testes de importação (~2h)
   - **Agent:** `Unit Tests (Rust)`
   - **Prompt:** "Teste CSV de amostra: SKU-001/002/004 aceitos; SKU-003 rejeitado com 3 erros (NCM/EAN/CSOSN); upsert por `code`; relatório por linha/campo; cabeçalho inválido/vazio → erro; limite de linhas/bytes."
 
@@ -872,22 +872,22 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 **Bloqueada por**: US-050, US-051, US-052, US-053
 **Telas e fluxos (web)**: N/A (contrato consumido por US-055).
 
-- [ ] `infra:persistence` `OfferSqlxRepository` + `OfferReadSqlxRepository` (~3h)
+- [x] `infra:persistence` `OfferSqlxRepository` + `OfferReadSqlxRepository` (~3h)
   - **Agent:** `Backend Data (Rust)`
   - **Prompt:** "Implemente os adapters sqlx (PgPool) do BC: escrita (`save` com upsert/`find_by_id`/`find_by_code`/`delete`) e leitura CQRS (`list`, `find_detail`, `list_divergences` com filtros/paginação) no schema próprio `ml_pricing_offers`; sem join cross-BC; mapeie row↔`Offer` (centavos/bps; fiscais `NULL`)."
-- [ ] `infra:migration` Migration `0010_ml_pricing_offers.sql` (~1h)
+- [x] `infra:migration` Migration `0010_ml_pricing_offers.sql` (~1h)
   - **Agent:** `Config SQLx (Rust)`
   - **Prompt:** "Crie `migrations/0010_ml_pricing_offers.sql` (`ml_pricing_offers`: id uuid pk, code text unique, title, supplier_cost_cents, fee_percent_bps, fee_fixed_cents, shipping_cost_cents, current_price_cents, target_margin_bps, ncm/ean/csosn nullable, status, created_at/updated_at). Sem FK cross-BC."
-- [ ] `interface:controller` Rotas/handlers `/api/pricing/*` (~3h)
+- [x] `interface:controller` Rotas/handlers `/api/pricing/*` (~3h)
   - **Agent:** `Backend Controller (Rust)`
   - **Prompt:** "Crie as rotas Axum com `AuthUser`: `GET/POST /api/pricing/offers`, `GET/PUT/DELETE /api/pricing/offers/{id}`, `POST /api/pricing/simulate`, `POST /api/pricing/import` (multipart CSV com `DefaultBodyLimit` → 413), `GET /api/pricing/divergences`; status 201/200/204/400/401/404/409/413 com `{errors:[...]}` (RN-008); handlers finos."
-- [ ] `interface:docs` Anotações utoipa de `ml-pricing` (~1h)
+- [x] `interface:docs` Anotações utoipa de `ml-pricing` (~1h)
   - **Agent:** `API Docs (Rust / utoipa)`
   - **Prompt:** "Anote DTOs (`ToSchema`) e handlers (`#[utoipa::path]`) do BC no agregador OpenAPI com tag `ml-pricing` e descrições de auth/erros; expor em `/docs` e `/api-docs/openapi.json`."
-- [ ] `infra:observability` Spans/métricas/config de `ml-pricing` (~2h)
+- [x] `infra:observability` Spans/métricas/config de `ml-pricing` (~2h)
   - **Agent:** `Config CI/CD (Rust)`
   - **Prompt:** "Registre no `telemetry` os spans `pricing_calculate`/`pricing_import` e os contadores `pricing_*` (ex.: `pricing_offers_changes_total`, `pricing_divergences_detected_total`, `pricing_import_rows_total`) em `/metrics`; exponha `PRICING_IMPORT_MAX_BYTES`/`PRICING_IMPORT_MAX_ROWS` e atualize `.env.example`."
-- [ ] `test:e2e` E2E de contrato do BC (~3h)
+- [x] `test:e2e` E2E de contrato do BC (~3h)
   - **Agent:** `E2E Tests (Rust)`
   - **Prompt:** "Crie `crates/api/tests/ml_pricing_e2e.rs` com stub/Postgres de teste: 401 sem token/inválido; CRUD 201/200/204/400/404/409; simulate 200 e erro D 400; import 200 com relatório (cenário H) e 400/413; divergences com filtros; `/docs` com tag `ml-pricing`; `/metrics` com `pricing_*`."
 
@@ -896,42 +896,42 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 **Bloqueada por**: US-054, US-014
 **Telas e fluxos (web)**: `/pricing` (painel/lista de margens, `GET /api/pricing/offers`, filtros); `/pricing/offers/new` (criar, `POST`, form Sim); `/pricing/offers/{id}` (detalhe/edição/calcular/simular/excluir, `GET/PUT/DELETE /api/pricing/offers/{id}`, `POST /api/pricing/simulate`, form Sim); `/pricing/import` (upload/colagem CSV + relatório, `POST /api/pricing/import`, form Sim); `/pricing/divergences` (relatório por severidade/tipo, `GET /api/pricing/divergences`).
 
-- [ ] `interface:entity` Entidades UI do precificador (~2h)
+- [x] `interface:entity` Entidades UI do precificador (~2h)
   - **Agent:** `Frontend Entity (Leptos)`
   - **Prompt:** "Crie em `crates/web-leptos/src/features/ml-pricing/domain` as entidades/DTO espelho `OfferSummary`, `OfferDetail`, `OfferForm`, `PricingCalculation`, `DivergenceItem`, `DivergenceReport`, `ImportReport` com serde (centavos/bps) e conversões de exibição (R$/%), sem regra de negócio."
-- [ ] `interface:usecase` Use cases UI do precificador (~2h)
+- [x] `interface:usecase` Use cases UI do precificador (~2h)
   - **Agent:** `Frontend UseCase (Leptos)`
   - **Prompt:** "Crie os use cases de UI `ListOffersUseCase`, `GetOfferUseCase`, `SaveOfferUseCase`, `DeleteOfferUseCase`, `SimulatePricingUseCase`, `ImportOffersUseCase`, `ListDivergencesUseCase` orquestrando os repositórios HTTP e preservando `{errors:[...]}` (RN-008)."
-- [ ] `interface:repository` Repositórios HTTP do precificador (~2h)
+- [x] `interface:repository` Repositórios HTTP do precificador (~2h)
   - **Agent:** `Frontend Repository (Leptos)`
   - **Prompt:** "Implemente `IOfferApi`/`OfferApi`, `IImportApi`/`ImportApi`, `IDivergenceApi`/`DivergenceApi` via HTTP (reqwest/server fns) contra `/api/pricing/*` com Bearer token e mapeamento de erros `{errors:[...]}` (RN-008); sem chamar domínio in-process (DEC-015)."
-- [ ] `interface:page` Páginas `/pricing`, `/pricing/offers/{id}` e `/pricing/divergences` (~3h)
+- [x] `interface:page` Páginas `/pricing`, `/pricing/offers/{id}` e `/pricing/divergences` (~3h)
   - **Agent:** `Frontend Page (Leptos)`
   - **Prompt:** "Crie as páginas do painel de margens (`/pricing` com filtros, paginação, estado vazio com CTAs e colunas de margem/sugerido), detalhe/edição (`/pricing/offers/{id}` com cálculo e divergências) e relatório (`/pricing/divergences` com severidade/tipo e link ao detalhe) em `features/ml-pricing/presentation`, seguindo o shell existente e acessibilidade WCAG 2.2 AA (RNF-024)."
-- [ ] `interface:form-web` Formulários de oferta e importação (~3h)
+- [x] `interface:form-web` Formulários de oferta e importação (~3h)
   - **Agent:** `Frontend Form (Leptos)`
   - **Prompt:** "Crie os formulários de criação/edição de oferta (campos em R$/% convertidos para centavos/bps; `ncm`/`ean`/`csosn` opcionais sem default; lista completa de erros) e o de importação assistida em `/pricing/import` (upload via `FileReader`/multipart ou colagem + relatório `line/field/message`), com validação de apresentação apenas (DEC-015) e acessibilidade (labels/foco/erros associados)."
-- [ ] `interface:shell` Item "Precificador" no shell + rotas protegidas (~1h)
+- [x] `interface:shell` Item "Precificador" no shell + rotas protegidas (~1h)
   - **Agent:** `Config Shared Web (Leptos)`
   - **Prompt:** "Adicione o item 'Precificador' no menu do shell admin e registre as rotas `/pricing`, `/pricing/offers/new`, `/pricing/offers/:id`, `/pricing/import`, `/pricing/divergences` sob `RequireAuth` (RN-018); sem rotas públicas nem mobile (DEC-030)."
-- [ ] `test:unit` Testes de apresentação/use cases UI (~2h)
+- [x] `test:unit` Testes de apresentação/use cases UI (~2h)
   - **Agent:** `Unit Tests (Rust)`
   - **Prompt:** "Teste os use cases UI e mapeamentos de DTO/erros `{errors:[...]}`, formatação centavos→R$ e bps→%, estado vazio e filtros; render tests da página quando aplicável."
 
 ### Fechamento EP-107
-- [ ] `test:coverage` Cobertura ≥95% domain+app do `ml_pricing` (~30min)
+- [x] `test:coverage` Cobertura ≥95% domain+app do `ml_pricing` (~30min)
   - **Agent:** `Unit Tests (Rust)`
   - **Prompt:** "Rode `cargo llvm-cov` e garanta ≥95% lines em `crates/api/src/modules/ml_pricing/{domain,application}`; anexe o resumo ao PR."
-- [ ] `test:e2e` E2E do fluxo crítico do precificador (~2h)
+- [x] `test:e2e` E2E do fluxo crítico do precificador (~2h)
   - **Agent:** `E2E Tests (Rust)`
   - **Prompt:** "Exercite o fluxo crítico ponta a ponta com API real/Postgres: login → importar CSV (ou criar oferta) → painel de margens → detalhe/simulação/preço sugerido → divergências; valide 401, `{errors:[...]}`, cenários A–H e relatório de importação."
-- [ ] `quality:ci-verify` Pipeline verde do EP-107 (~30min)
+- [x] `quality:ci-verify` Pipeline verde do EP-107 (~30min)
   - **Agent:** `Config CI/CD (Rust)`
   - **Prompt:** "Rode `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (incluindo `ml_pricing_e2e`) e o build do `web-leptos`; corrija até o CI verde (RNF-022)."
-- [ ] `quality:memory-leak` Memory-check do EP-107 (~30min)
+- [x] `quality:memory-leak` Memory-check do EP-107 (~30min)
   - **Agent:** `Config CI/CD (Rust)`
   - **Prompt:** "Rode `bash scripts/check-memory-rs.sh` e confirme ausência de findings críticos no fechamento do épico (RNF-025)."
-- [ ] `docs:agents` Atualizar docs/AGENTS/backlog/OpenSpec (~1h)
+- [x] `docs:agents` Atualizar docs/AGENTS/backlog/OpenSpec (~1h)
   - **Agent:** `Config AGENTS.md`
   - **Prompt:** "Atualize `AGENTS.md` (raiz, `crates/api`, `crates/web-leptos`), `docs/planning/portfolio-base/backlog.md` (status do EP-107) e as specs/change `ep-107-ml-pricer`; não versionar planilha real/dados de fornecedor (RNF-023)."
 
@@ -999,4 +999,4 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 3. Manter `backlog.md` como fonte única de tasks; registrar mudanças pós-baseline em T08/T09.
 4. Mobile (R1): implementado em `ep-100-mobile-dioxus` (ver §EP-100 e `crates/mobile-dioxus/AGENTS.md`).
 5. Complemento (R1): trilha Modernização Protheus implementada em `ep-106-protheus-showcase-track` (ver §EP-106, `/protheus` e `crates/mock-protheus/AGENTS.md`).
-6. Complemento (MVP nº 1): discovery/modelagem/backlog do precificador Mercado Livre concluídos em `ml-pricer-mvp` (ver §EP-107, `docs/discovery/ml-pricer/*` e `docs/discovery/ml-pricer/validation.md`); próximo passo é validar o gate T10/T11 e abrir a change de implementação `ep-107-ml-pricer`.
+6. Complemento (MVP nº 1): precificador Mercado Livre implementado em `ep-107-ml-pricer` (ver §EP-107, `/pricing`, `docs/discovery/ml-pricer/*` e `validation.md`); PEND-009..PEND-018 confirmadas em 2026-12-31; próximo passo é archive/merge da change e uso da tela `/pricing` na operação.

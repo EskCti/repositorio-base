@@ -75,3 +75,24 @@ Critérios: (1) Necessidade · (2) Clareza · (3) Critérios de aceite (GWT) · 
 **Veredito:** 🟢 **PRONTO** para abrir a change de implementação **`ep-107-ml-pricer`** (com as ressalvas PEND-009..PEND-018 confirmadas no seu início).
 
 **Assinatura (registro de gate):** Dono do portfólio — Edson · **Data:** 2026-12-30
+
+---
+
+## Confirmação de ressalvas no início de `ep-107-ml-pricer` (2026-12-31)
+
+**Registro**: o dono do portfólio (Edson) confirmou explicitamente, no início da execução da change `ep-107-ml-pricer`, **todas** as hipóteses PEND-009..PEND-018 aprovadas com ressalva no gate T10/T11, sem divergência que exija T08/T09:
+
+| Pendência | Confirmação (2026-12-31) |
+|---|---|
+| PEND-009 | Margem calculada sobre o preço de venda; lucro = "você recebe" − custo. |
+| PEND-010 | Tarifa percentual + fixa; frete fixo por item; sem impostos. |
+| PEND-011 | Impostos fora do MVP. |
+| PEND-012 | CSV canônico de 11 colunas, upload multipart e upsert por `code`; amostra sintética é a referência. |
+| PEND-013 | Divergências: `Loss` Critical; `MarginBelowTarget` High (gap ≥ 500 bps) / Medium (< 500 bps); `MissingCost` Medium; `MissingTaxData` Low; `InvalidTaxData` Low. |
+| PEND-014 | `NCM` 8 dígitos, `EAN` 8/12/13/14 dígitos, `CSOSN` 3 dígitos; opcionais, sem default. |
+| PEND-015 | Acesso compartilhado `admin`/`member`; sem owner/multi-tenant. |
+| PEND-016 | Upload/colagem CSV; sem exportação CSV/PDF; Catalog Separate Ways (sem vínculo). |
+| PEND-017 | Cenários A–H sintéticos seguem como critérios de aceite do MVP. |
+| PEND-018 | Arredondamento half-up inteiro; limites `PRICING_IMPORT_MAX_BYTES` default 2 MiB e `PRICING_IMPORT_MAX_ROWS` default 10.000. |
+
+**Veredito:** 🟢 hipóteses confirmadas; implementação da change `ep-107-ml-pricer` liberada sem T08/T09.
