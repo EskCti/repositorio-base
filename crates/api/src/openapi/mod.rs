@@ -89,7 +89,15 @@ impl Modify for SecurityAddon {
         crate::modules::flags::interfaces::http::handlers::list_flag_history,
         crate::modules::flags::interfaces::http::handlers::evaluate_flag,
         crate::modules::pdf::interfaces::http::handlers::generate_portfolio_pdf_report,
-        crate::modules::pdf::interfaces::http::handlers::generate_custom_pdf_report
+        crate::modules::pdf::interfaces::http::handlers::generate_custom_pdf_report,
+        crate::modules::ml_pricing::interfaces::http::handlers::create_offer,
+        crate::modules::ml_pricing::interfaces::http::handlers::list_offers,
+        crate::modules::ml_pricing::interfaces::http::handlers::get_offer,
+        crate::modules::ml_pricing::interfaces::http::handlers::update_offer,
+        crate::modules::ml_pricing::interfaces::http::handlers::delete_offer,
+        crate::modules::ml_pricing::interfaces::http::handlers::simulate_pricing,
+        crate::modules::ml_pricing::interfaces::http::handlers::import_offers,
+        crate::modules::ml_pricing::interfaces::http::handlers::list_divergences
     ),
     components(schemas(
         crate::modules::identity::interfaces::http::error::ErrorResponse,
@@ -160,7 +168,24 @@ impl Modify for SecurityAddon {
         crate::modules::pdf::application::dto::PortfolioReportParams,
         crate::modules::pdf::application::dto::CustomReportInDTO,
         crate::modules::pdf::application::dto::SectionInDTO,
-        crate::modules::pdf::application::dto::TableInDTO
+        crate::modules::pdf::application::dto::TableInDTO,
+        crate::modules::ml_pricing::application::dto::TaxDataInDTO,
+        crate::modules::ml_pricing::application::dto::TaxDataOutDTO,
+        crate::modules::ml_pricing::application::dto::OfferInDTO,
+        crate::modules::ml_pricing::application::dto::OfferOutDTO,
+        crate::modules::ml_pricing::application::dto::PricingOutDTO,
+        crate::modules::ml_pricing::application::dto::DivergenceItemDTO,
+        crate::modules::ml_pricing::application::dto::OfferSummaryDTO,
+        crate::modules::ml_pricing::application::dto::OfferPageOutDTO,
+        crate::modules::ml_pricing::application::dto::PricingSimulationInDTO,
+        crate::modules::ml_pricing::application::dto::PricingSimulationOutDTO,
+        crate::modules::ml_pricing::application::dto::ImportRowErrorDTO,
+        crate::modules::ml_pricing::application::dto::OfferImportReportDTO,
+        crate::modules::ml_pricing::application::dto::DivergenceOutDTO,
+        crate::modules::ml_pricing::application::dto::DivergenceReportDTO,
+        crate::modules::ml_pricing::application::dto::ListOffersParams,
+        crate::modules::ml_pricing::application::dto::ListDivergencesParams,
+        crate::modules::ml_pricing::application::dto::PricingImportForm
     )),
     modifiers(&SecurityAddon)
 )]
@@ -258,6 +283,11 @@ mod tests {
             "/api/flags/evaluate/{environment}/{key}",
             "/api/pdf/reports/portfolio",
             "/api/pdf/reports/custom",
+            "/api/pricing/offers",
+            "/api/pricing/offers/{id}",
+            "/api/pricing/simulate",
+            "/api/pricing/import",
+            "/api/pricing/divergences",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -286,6 +316,11 @@ mod tests {
             "/api/flags/evaluate/{environment}/{key}",
             "/api/pdf/reports/portfolio",
             "/api/pdf/reports/custom",
+            "/api/pricing/offers",
+            "/api/pricing/offers/{id}",
+            "/api/pricing/simulate",
+            "/api/pricing/import",
+            "/api/pricing/divergences",
         ] {
             let methods = paths[path].as_object().expect("secured path object");
             for operation in methods.values() {
@@ -331,6 +366,38 @@ mod tests {
                 ["$ref"],
             "#/components/schemas/UpdateFlagInDTO"
         );
+        for schema in [
+            "OfferInDTO",
+            "OfferOutDTO",
+            "OfferSummaryDTO",
+            "OfferPageOutDTO",
+            "PricingSimulationInDTO",
+            "PricingSimulationOutDTO",
+            "OfferImportReportDTO",
+            "ImportRowErrorDTO",
+            "DivergenceOutDTO",
+            "DivergenceReportDTO",
+            "ListOffersParams",
+            "ListDivergencesParams",
+            "PricingImportForm",
+        ] {
+            assert!(
+                json["components"]["schemas"][schema].is_object(),
+                "missing schema {schema}"
+            );
+        }
+        let pricing_upload = &paths["/api/pricing/import"]["post"];
+        let pricing_media = &pricing_upload["requestBody"]["content"]["multipart/form-data"];
+        assert_eq!(
+            pricing_media["schema"]["properties"]["file"]["format"],
+            "binary"
+        );
+        let pricing_tag = &paths["/api/pricing/offers"]["post"]["tags"];
+        assert!(pricing_tag
+            .as_array()
+            .expect("tags")
+            .iter()
+            .any(|tag| tag == "ml-pricing"));
         for schema in [
             "PortfolioReportParams",
             "CustomReportInDTO",

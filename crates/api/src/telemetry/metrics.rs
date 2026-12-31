@@ -49,6 +49,9 @@ pub struct MetricsRegistry {
     flag_changes: Mutex<BTreeMap<String, u64>>,
     pdf_documents: Mutex<BTreeMap<(String, String), u64>>,
     pdf_bytes: Mutex<BTreeMap<String, u64>>,
+    pricing_offer_changes: Mutex<BTreeMap<String, u64>>,
+    pricing_divergences: Mutex<BTreeMap<String, u64>>,
+    pricing_import_rows: Mutex<BTreeMap<String, u64>>,
 }
 
 impl Default for MetricsRegistry {
@@ -79,6 +82,9 @@ impl MetricsRegistry {
             flag_changes: Mutex::new(BTreeMap::new()),
             pdf_documents: Mutex::new(BTreeMap::new()),
             pdf_bytes: Mutex::new(BTreeMap::new()),
+            pricing_offer_changes: Mutex::new(BTreeMap::new()),
+            pricing_divergences: Mutex::new(BTreeMap::new()),
+            pricing_import_rows: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -169,6 +175,30 @@ impl MetricsRegistry {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         *guard.entry(template.to_string()).or_default() += bytes;
+    }
+
+    pub fn record_pricing_offer_change(&self, action: &str) {
+        let mut guard = self
+            .pricing_offer_changes
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *guard.entry(action.to_string()).or_default() += 1;
+    }
+
+    pub fn record_pricing_divergence(&self, kind: &str) {
+        let mut guard = self
+            .pricing_divergences
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *guard.entry(kind.to_string()).or_default() += 1;
+    }
+
+    pub fn record_pricing_import_row(&self, result: &str, count: u64) {
+        let mut guard = self
+            .pricing_import_rows
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *guard.entry(result.to_string()).or_default() += count;
     }
 
     pub fn increment_in_flight(&self, method: &str, route: &str) {
@@ -408,6 +438,55 @@ impl MetricsRegistry {
             ));
         }
         drop(pdf_bytes);
+
+        let pricing_offer_changes = self
+            .pricing_offer_changes
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        output.push_str(
+            "# HELP pricing_offers_changes_total Total pricing offer mutations by action.\n",
+        );
+        output.push_str("# TYPE pricing_offers_changes_total counter\n");
+        for (action, count) in pricing_offer_changes.iter() {
+            output.push_str(&format!(
+                "pricing_offers_changes_total{{action=\"{}\"}} {}\n",
+                escape_label(action),
+                count
+            ));
+        }
+        drop(pricing_offer_changes);
+
+        let pricing_divergences = self
+            .pricing_divergences
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        output.push_str(
+            "# HELP pricing_divergences_detected_total Total pricing divergences detected by kind.\n",
+        );
+        output.push_str("# TYPE pricing_divergences_detected_total counter\n");
+        for (kind, count) in pricing_divergences.iter() {
+            output.push_str(&format!(
+                "pricing_divergences_detected_total{{kind=\"{}\"}} {}\n",
+                escape_label(kind),
+                count
+            ));
+        }
+        drop(pricing_divergences);
+
+        let pricing_import_rows = self
+            .pricing_import_rows
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        output.push_str("# HELP pricing_import_rows_total Total pricing import rows by result.\n");
+        output.push_str("# TYPE pricing_import_rows_total counter\n");
+        for (result, count) in pricing_import_rows.iter() {
+            output.push_str(&format!(
+                "pricing_import_rows_total{{result=\"{}\"}} {}\n",
+                escape_label(result),
+                count
+            ));
+        }
+        drop(pricing_import_rows);
         output
     }
 
@@ -441,6 +520,18 @@ impl MetricsRegistry {
             .unwrap_or_else(|poison| poison.into_inner())
             .clear();
         self.pdf_bytes
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clear();
+        self.pricing_offer_changes
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clear();
+        self.pricing_divergences
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clear();
+        self.pricing_import_rows
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
             .clear();
@@ -518,6 +609,21 @@ pub fn record_pdf_document(template: &str, status: &str) {
 /// Soma `bytes` em `pdf_bytes_generated_total` para o template.
 pub fn record_pdf_bytes(template: &str, bytes: u64) {
     REGISTRY.record_pdf_bytes(template, bytes);
+}
+
+/// Incrementa `pricing_import_rows_total` para o resultado (accepted/rejected).
+pub fn record_pricing_import_row(result: &str, count: u64) {
+    REGISTRY.record_pricing_import_row(result, count);
+}
+
+/// Incrementa `pricing_offers_changes_total` para a ação de mutação.
+pub fn record_pricing_offer_change(action: &str) {
+    REGISTRY.record_pricing_offer_change(action);
+}
+
+/// Incrementa `pricing_divergences_detected_total` para o tipo de divergência.
+pub fn record_pricing_divergence(kind: &str) {
+    REGISTRY.record_pricing_divergence(kind);
 }
 
 /// Limpa os contadores globais (isola testes).
@@ -885,6 +991,51 @@ mod tests {
         let output = render();
         assert!(output.contains("feature_flag_evaluations_total{result=\"enabled\"}"));
         assert!(output.contains("feature_flags_changes_total{action=\"created\"}"));
+        reset();
+    }
+
+    #[test]
+    fn pricing_metrics_record_render_and_reset() {
+        let registry = MetricsRegistry::new();
+        registry.record_pricing_offer_change("created");
+        registry.record_pricing_offer_change("updated");
+        registry.record_pricing_offer_change("deleted");
+        registry.record_pricing_divergence("Loss");
+        registry.record_pricing_divergence("Loss");
+        registry.record_pricing_divergence("MissingTaxData");
+        registry.record_pricing_import_row("accepted", 3);
+        registry.record_pricing_import_row("rejected", 1);
+        registry.record_pricing_import_row("accepted", 2);
+
+        let output = registry.render();
+        assert!(output.contains("# TYPE pricing_offers_changes_total counter"));
+        assert!(output.contains("# TYPE pricing_divergences_detected_total counter"));
+        assert!(output.contains("# TYPE pricing_import_rows_total counter"));
+        assert!(output.contains("pricing_offers_changes_total{action=\"created\"} 1"));
+        assert!(output.contains("pricing_offers_changes_total{action=\"updated\"} 1"));
+        assert!(output.contains("pricing_offers_changes_total{action=\"deleted\"} 1"));
+        assert!(output.contains("pricing_divergences_detected_total{kind=\"Loss\"} 2"));
+        assert!(output.contains("pricing_import_rows_total{result=\"accepted\"} 5"));
+        assert!(output.contains("pricing_import_rows_total{result=\"rejected\"} 1"));
+
+        registry.reset();
+        let empty = registry.render();
+        assert!(!empty.contains("pricing_offers_changes_total{"));
+        assert!(!empty.contains("pricing_divergences_detected_total{"));
+        assert!(!empty.contains("pricing_import_rows_total{"));
+    }
+
+    #[test]
+    fn global_pricing_metrics_round_trip() {
+        let _guard = lock_global();
+        reset();
+        record_pricing_offer_change("created");
+        record_pricing_divergence("Loss");
+        record_pricing_import_row("accepted", 1);
+        let output = render();
+        assert!(output.contains("pricing_offers_changes_total{action=\"created\"} 1"));
+        assert!(output.contains("pricing_divergences_detected_total{kind=\"Loss\"} 1"));
+        assert!(output.contains("pricing_import_rows_total{result=\"accepted\"} 1"));
         reset();
     }
 

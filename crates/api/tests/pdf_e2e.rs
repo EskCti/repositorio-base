@@ -51,6 +51,7 @@ fn build_app(pool: sqlx::PgPool, settings: PdfSettings) -> Router {
         bulk: api::modules::bulk::BulkRuntime::default(),
         flags: api::modules::flags::FlagsRuntime::default(),
         pdf: PdfRuntime::new(settings),
+        pricing: api::modules::ml_pricing::PricingRuntime::default(),
     })
 }
 

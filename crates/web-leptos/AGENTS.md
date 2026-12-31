@@ -37,6 +37,12 @@ Bootstrap + **shell admin** (sidebar colapsável, topbar, rodapé) com Tailwind 
   voo, tabela por rota/status e contadores de negócio) em `features/observability` (parser
   Prometheus puro no domínio + use case + server fn `/health` e `/metrics`); botão "Atualizar" e
   item "Observabilidade" no menu.
+- **EP-107 Precificador ML (MVP nº 1, complemento)**: `/pricing` (painel/lista de margens
+  com filtros, paginação e estado vazio), `/pricing/offers/new` (criação), `/pricing/offers/:id`
+  (detalhe/edição, cálculo, simulação e divergências), `/pricing/import` (upload/colagem CSV e
+  relatório de erros) e `/pricing/divergences` (filtros por severidade/tipo), protegidos por
+  `RequireAuth`, em `features/ml_pricing` (`domain/application/infrastructure/presentation`);
+  helper de R$/percentual sem `f64`; item "Precificador" no menu.
 - `/examples` (placeholder).
 - Config: `API_BASE_URL` (default `http://localhost:4000`) em `shared/config.rs`.
 
@@ -59,6 +65,7 @@ src/
 │   ├── bulk/        # EP-102: domain/application/infrastructure/presentation
 │   ├── flags/       # EP-103: domain/application/infrastructure/presentation
 │   ├── pdf/         # EP-104: domain/application/infrastructure/presentation
+│   ├── ml_pricing/  # EP-107: domain/application/infrastructure/presentation (/pricing)
 │   ├── protheus/    # EP-106: domain/application/infrastructure/presentation (/protheus)
 │   └── observability/ # EP-105: domain (parser Prometheus/summary), application, infrastructure, presentation
 └── shared/          # config (API_BASE_URL), shell_navigation

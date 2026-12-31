@@ -202,6 +202,38 @@ fn parse_latency_buckets(raw: &str) -> Result<Vec<f64>, String> {
     Ok(buckets)
 }
 
+/// Configuração do BC-04 `ml-pricing` (EP-107).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PricingSettings {
+    pub import_max_bytes: usize,
+    pub import_max_rows: usize,
+}
+
+impl Default for PricingSettings {
+    fn default() -> Self {
+        Self {
+            import_max_bytes: 2 * 1024 * 1024,
+            import_max_rows: 10_000,
+        }
+    }
+}
+
+impl PricingSettings {
+    fn from_env() -> Result<Self, String> {
+        let defaults = Self::default();
+        Ok(Self {
+            import_max_bytes: parse_env_positive_usize(
+                "PRICING_IMPORT_MAX_BYTES",
+                defaults.import_max_bytes,
+            )?,
+            import_max_rows: parse_env_positive_usize(
+                "PRICING_IMPORT_MAX_ROWS",
+                defaults.import_max_rows,
+            )?,
+        })
+    }
+}
+
 /// Configuração do módulo PDF (EP-104).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PdfSettings {
@@ -242,6 +274,7 @@ pub struct Settings {
     pub bulk: BulkSettings,
     pub flags: FlagsSettings,
     pub pdf: PdfSettings,
+    pub pricing: PricingSettings,
     pub observability: ObservabilitySettings,
 }
 
@@ -328,6 +361,7 @@ impl Settings {
         let bulk = BulkSettings::from_env()?;
         let flags = FlagsSettings::from_env()?;
         let pdf = PdfSettings::from_env()?;
+        let pricing = PricingSettings::from_env()?;
         let observability = ObservabilitySettings::from_env()?;
 
         Ok(Self {
@@ -340,6 +374,7 @@ impl Settings {
             bulk,
             flags,
             pdf,
+            pricing,
             observability,
         })
     }

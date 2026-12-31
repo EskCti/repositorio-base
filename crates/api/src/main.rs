@@ -48,6 +48,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let flags = api::modules::flags::FlagsRuntime::from_pool(settings.flags.clone(), db.clone());
     let pdf = api::modules::pdf::PdfRuntime::new(settings.pdf.clone());
+    let pricing = api::modules::ml_pricing::PricingRuntime::new(settings.pricing.clone());
     let state = AppState {
         db,
         auth: settings.auth_config(),
@@ -55,6 +56,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         bulk,
         flags,
         pdf,
+        pricing,
     };
     let app = router(state);
 

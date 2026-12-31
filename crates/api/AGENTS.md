@@ -43,6 +43,8 @@ com `ProtheusTrackOutDTO`/sub-DTOs e descrições `1..=24`/`track`; E2E `protheu
 **EP-004 Enablers** implementado em `openapi/` (OpenAPI consolidado + Swagger UI em `/docs`, JSON em `/api-docs/openapi.json`) e `telemetry/` (`/metrics` Prometheus com contadores por método/rota/status + duração, middleware de coleta e tracing OTel/OTLP opcional via `OTEL_EXPORTER_OTLP_ENDPOINT`; middleware de telemetria em todas as rotas). PEND-005 resolvida com métricas manuais.
 **EP-105 Observability (R1)** implementado em `telemetry/` (`trace_context` W3C + task-local, `spans::record_error`, middleware único `track_metrics` com span HTTP/`X-Trace-Id`/in-flight/histograma, `otel::init` com SDK OTel sempre ativo + OTLP opcional/sampler, logs `LOG_FORMAT=text|json`) e `config.rs` (`ObservabilitySettings`, `LogFormat`); propagação `traceparent` no `HttpProtheusAdapter` e spans `gateway_protheus`/`bulk_job`/`flag_evaluate`/`flag_change`/`pdf_generate` com atributos/erro. `/metrics` expõe `http_request_duration_seconds` (histogram), `http_requests_in_flight`, `process_start_time_seconds` e `app_info`. Config `LOG_FORMAT`, `METRICS_LATENCY_BUCKETS`, `OTEL_SAMPLE_RATIO`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`; e2e `observability_e2e.rs` e `gateway_e2e.rs`.
 
+**EP-107 Precificador ML (BC-04 `ml-pricing`)** implementado em `modules/ml_pricing` (domain/application/infrastructure/interfaces): VOs determinísticos (`OfferId`, `OfferCode`, `ProductTitle`, `Money`/`SupplierCost`/`SalePrice` em centavos `i64`, `BasisPoints`/`TargetMargin` em bps `u32`, `MarketplaceFee`, `ShippingCost`, `TaxData` sem default), aggregate `Offer`, domain services `MarginCalculator` e `DivergencePolicy`, eventos internos, portas `OfferRepository`/`OfferReadRepository`/`OfferImportPort` (+ `MarketplaceCatalogPort` futura sem adapter), use cases `Create/Update/Delete/Simulate/Import` e queries `Get/ListOffers/ListDivergences`, repositórios sqlx e `CsvOfferImportSource`, migration `0010_ml_pricing_offers.sql` (`ml_pricing_offers`), endpoints `/api/pricing/offers*`, `/api/pricing/simulate`, `/api/pricing/import` (multipart CSV; 413/400 por `PRICING_IMPORT_MAX_BYTES`/`PRICING_IMPORT_MAX_ROWS`), `/api/pricing/divergences` com `AuthUser` e `{errors:[...]}`; OpenAPI tag `ml-pricing`, métricas `pricing_offers_changes_total`/`pricing_divergences_detected_total`/`pricing_import_rows_total`, spans `pricing_calculate`/`pricing_import` e e2e `ml_pricing_e2e.rs`. Config `PricingSettings`/`PricingRuntime` no `AppState`.
+
 ## Stack e versões
 Rust 2021 · Axum 0.8 · Tokio · sqlx 0.8 (Postgres, runtime-tokio, migrate) · tracing ·
 argon2 0.5 · jsonwebtoken 9 (HS256) · chrono · utoipa 5.
@@ -87,11 +89,16 @@ src/
     │   ├── application/   # DTOs, Create/Update/Archive/Get/List/ListHistory/Evaluate use cases
     │   ├── infrastructure/# InMemoryFlagCache + repos sqlx (feature_flags, feature_flag_audit)
     │   └── interfaces/http# rotas /api/flags (409/403/400/X-Cache), utoipa
-    └── pdf/           # EP-104 (R1)
-        ├── domain/        # VOs PdfReport, layout lazy A4 e porta PortfolioReportSource
-        ├── application/   # DTOs, GenerateCustom/GeneratePortfolioReport use cases
-        ├── infrastructure/# PdfWriter/PdfChunkStream (PDF 1.4) + CatalogPortfolioSource
-        └── interfaces/http# rotas /api/pdf/reports/{portfolio,custom} (streaming), utoipa
+    ├── pdf/           # EP-104 (R1)
+    │   ├── domain/        # VOs PdfReport, layout lazy A4 e porta PortfolioReportSource
+    │   ├── application/   # DTOs, GenerateCustom/GeneratePortfolioReport use cases
+    │   ├── infrastructure/# PdfWriter/PdfChunkStream (PDF 1.4) + CatalogPortfolioSource
+    │   └── interfaces/http# rotas /api/pdf/reports/{portfolio,custom} (streaming), utoipa
+    └── ml_pricing/    # EP-107 (BC-04, MVP complemento)
+        ├── domain/        # VOs, Offer, MarginCalculator, DivergencePolicy, events, portas
+        ├── application/   # DTOs, use cases (CRUD/Simulate/Import) e queries CQRS
+        ├── infrastructure/# SqlxOfferRepository, SqlxOfferReadRepository, CsvOfferImportSource
+        └── interfaces/http# rotas /api/pricing/* (AuthUser, 400/401/404/409/413), utoipa
 ```
 
 ## Comandos
@@ -126,6 +133,7 @@ curl -fsS http://localhost:4000/health
 - PDF (R1): `PDF_MAX_SECTIONS` (50), `PDF_MAX_ROWS` (1000 linhas de tabela), `PDF_CHUNK_BYTES` (8192); writer PDF 1.4 sem dependência externa, streaming página a página (sem `Content-Length`), layout A4 determinístico, `PDF` reutiliza as portas de leitura do Catalog e não possui migration/schema.
 - Observability (EP-105): `LOG_FORMAT=text|json`, `METRICS_LATENCY_BUCKETS` (segundos crescentes), `OTEL_SAMPLE_RATIO` (0..=1, default 1.0), `OTEL_EXPORTER_OTLP_ENDPOINT` opcional (no-op sem endpoint) e `OTEL_SERVICE_NAME` (default `portfolio-api`); `traceparent` W3C é aceito/repassado e toda resposta traz `X-Trace-Id`; `http_request_duration_seconds` é histograma (mudança de `summary` no EP-004).
 - Feature Flags (R1): `FLAGS_CACHE_TTL_SECONDS` (30; `0` desativa o cache); chave única `(environment, flag_key)`, mutações admin-only (`FlagsPolicy`), `key`/`environment` imutáveis, arquivada não edita/desarquiva, avaliação determinística `SHA-256("{env}:{key}:{subject}")[0..8] % 100 < rollout`, `FlagNotFound` é 200/false e cada mutação grava snapshot em `feature_flag_audit`.
+- Precificador ML (EP-107): `PRICING_IMPORT_MAX_BYTES` (2 MiB) e `PRICING_IMPORT_MAX_ROWS` (10.000); `ml_pricing_offers` com `code` único e fiscais `NULL`; cálculo em centavos/bps com `i128`/half-up (sem `f64`); erros `{errors:[...]}`, OpenAPI `ml-pricing`, métricas `pricing_*` e spans `pricing_calculate`/`pricing_import`.
 - Domínio sem Axum/sqlx; adapters vivem em `infrastructure/`.
 
 ## Limites
