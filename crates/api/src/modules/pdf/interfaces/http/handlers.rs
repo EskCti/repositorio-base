@@ -165,6 +165,7 @@ mod tests {
             bulk: BulkRuntime::default(),
             flags: FlagsRuntime::default(),
             pdf: PdfRuntime::new(settings),
+            pricing: crate::modules::ml_pricing::PricingRuntime::default(),
         }
     }
 
