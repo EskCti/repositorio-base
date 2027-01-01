@@ -2,10 +2,11 @@
 
 **Baseado em**: `docs/discovery/portfolio-base/requirements.md` (RF-001..RF-014, RN-001..RN-009) + `docs/discovery/ml-pricer/requirements.md` (RF-015..RF-023, RN-010..RN-019, RNF-016..RNF-025) + `docs/modeling/portfolio-base/*`
 **Análise DDD**: `ddd-strategic-model.md` + `ddd-tactical-model.md` + `ddd-operational-notes.md`
-**Data**: 2026-12-11 (MVP) · 2026-12-30 (complemento EP-107)
+**Data**: 2026-12-11 (MVP) · 2026-12-30 (complemento EP-107) · 2027-01-01 (planejamento EP-109)
 **Total**: **5 épicos** (3 Bounded Contexts + 2 técnicos) · **24 stories** · **152 tasks** (MVP)
 **Complemento (EP-107)**: **1 épico** (BC-04 `ml-pricing`) · **6 stories** (US-050..US-055) · **34 tasks**
 **Complemento (EP-108)**: **1 épico** (R1 — Showcase imersivo) · **4 stories** (US-060..US-063) · **27 tasks** ✅ implementado (`ep-108-showcase-immersive`, 2027-01-01)
+**Próximo passo (EP-109)**: **1 épico** (R1 — Design profissional do mobile) · **2 stories** (US-064..US-065) · **8 tasks** — planejado (2027-01-01)
 **Perfil de entrega**: `docs/planning/portfolio-base/delivery-profile.md`
 **Stack**: **Rust (Axum + sqlx + Postgres) · Leptos SSR (web admin) · Dioxus (mobile — release futura)** — **fixa**
 **Modo**: `layer-tasks` (inside-out, cada task com **Agent** `display_name` + **Prompt**)
@@ -32,6 +33,9 @@
 
 ### Complemento — R1 (EP-108, Showcase imersivo)
 - **EP-108 [Showcase/R1]**: Showcase imersivo — mídias, modal e hover preview — 4 stories (US-060..US-063) — ✅ implementado (`ep-108-showcase-immersive`, 2027-01-01).
+
+### Próximo passo — R1 (EP-109, Design mobile)
+- **EP-109 [Mobile/R1]**: Design profissional do app mobile (design system, componentes, telas e validação visual) — 2 stories (US-064..US-065) — planejado (ver §EP-109).
 
 ### Release 2 — R1 (fora do MVP — Won't)
 - **EP-100 [TECH/funcional]**: Mobile Dioxus (Login, Perfil, Projects, Showcase) — ✅ implementado (ver §EP-100).
@@ -1080,6 +1084,59 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 
 ---
 
+## EP-109 [Mobile/R1]: Design profissional do app mobile
+
+**Descrição**: elevar a UI do app `crates/mobile-dioxus` de um layout funcional para uma experiência móvel profissional — design system, componentes reutilizáveis, hierarquia visual, estados de feedback e consistência com a identidade do Portfolio Hub — sem alterar contratos da API nem regras de negócio.
+**BC/SD**: camada de apresentação do app mobile (`presentation`, `widgets`, `navigation`, `assets/style.css`; sem BC novo)
+**Dependências**: EP-100, EP-106, EP-108
+**Release**: R1
+**OpenSpec**: `ep-109-mobile-design` (a propor)
+**Status (2027-01-01)**: **Planejado — próximo passo (não implementado)**
+**Escopo**:
+- Design system mobile: tokens de cor, tipografia, espaçamento, raio, sombra e movimento; tema claro/escuro conforme preferência do sistema; safe areas e acessibilidade (contraste, foco, áreas de toque ≥44px).
+- Componentes reutilizáveis: botões, inputs, cards, chips/badges, topbar, bottom nav com estado ativo, loading/skeleton e estados vazio/erro.
+- Revisão visual das telas Login, Perfil, Home, Projetos (lista/detalhe/formulário) e Showcase (galeria/detalhe), com layout mobile-first e feedback de carregamento/erro/sucesso.
+- Atualização dos render tests e validação visual no emulador Android e no desktop.
+**Fora do escopo**: mudanças de API/domínio/contrato, novos fluxos de negócio, persistência de sessão, offline, push/notificações nativas, publicação em lojas e redesign do web.
+
+### US-064: Design system, shell e componentes base do mobile
+> Como usuário do app, quero uma interface consistente e moderna em todas as telas, para perceber o Portfolio Hub como produto profissional.
+**Bloqueada por**: EP-100
+
+- [ ] `interface:styles` Tokens visuais e base CSS mobile (~2h)
+  - **Agent:** `Core Dioxus Widget (Rust)`
+  - **Prompt:** "Defina em `crates/mobile-dioxus/assets/style.css` tokens de cor/tipografia/espaçamento/raio/sombra/movimento, tema claro/escuro conforme preferência do sistema, safe-area e estados de foco; preserve ou atualize em conjunto as classes usadas pelos widgets/telas, sem novas dependências no crate; skill `core-dioxus-widget-rs`."
+- [ ] `interface:widgets` Biblioteca de widgets reutilizáveis (~3h)
+  - **Agent:** `Core Dioxus Widget (Rust)`
+  - **Prompt:** "Crie/evolua widgets em `crates/mobile-dioxus/src/widgets` (botão, campo, card, chip/badge, skeleton, loading/empty/error, topbar) com props tipadas, áreas de toque ≥44px, ARIA e estados disabled/loading; skill `core-dioxus-widget-rs`."
+- [ ] `interface:navigation` Shell e navegação inferior com estado ativo (~2h)
+  - **Agent:** `Core Dioxus Navigation (Rust)`
+  - **Prompt:** "Atualize `navigation/shell.rs` e `widgets/bottom_nav.rs` para layout profissional com topbar contextual, bottom nav com indicador ativo/ícones e suporte a safe-area, mantendo rotas/guards atuais; skill `core-dioxus-navigation-rs`."
+
+### US-065: Redesign das telas e validação visual do mobile
+> Como usuário, quero telas bem hierarquizadas e com feedback claro, para usar o app em celular sem atrito.
+**Bloqueada por**: US-064
+
+- [ ] `interface:screens` Login e Perfil (~2h)
+  - **Agent:** `Core Dioxus Screen (Rust)`
+  - **Prompt:** "Redesenhe `LoginScreen` e `ProfileScreen` com hierarquia visual, marca, campos/erros/loading e ações claras; mantenha validações e a lista completa de mensagens; skill `core-dioxus-screen-rs`."
+- [ ] `interface:screens` Home, Projetos e formulário (~4h)
+  - **Agent:** `Core Dioxus Screen (Rust)`
+  - **Prompt:** "Redesenhe Home, lista/detalhe de Projetos e formulário com cards de saúde, chips de status, layout mobile-first, CTA adequado, estados vazio/erro/loading e somente leitura para arquivados; preserve regras e campos atuais; skill `core-dioxus-screen-rs`."
+- [ ] `interface:screens` Showcase galeria e detalhe (~3h)
+  - **Agent:** `Core Dioxus Screen (Rust)`
+  - **Prompt:** "Redesenhe galeria e detalhe do Showcase com cards com capa/mídia quando houver, filtros em pills, badges de trilha/status, detalhe rico (descrição/links/README) e fallbacks; preserve `1..=24` e leitura pública; skill `core-dioxus-screen-rs`."
+- [ ] `test:render` Render tests, acessibilidade e regressão visual (~2h)
+  - **Agent:** `Test Dioxus Unit (Rust)`
+  - **Prompt:** "Atualize `crates/mobile-dioxus/tests/render_screens.rs` para cobrir classes/estados/ARIA das novas telas e widgets; rode `cargo test -p mobile-dioxus --test render_screens` e mantenha cobertura domain+application ≥95%; skill `test-dioxus-unit-rs`."
+- [ ] `quality:verify` Validação no emulador/desktop e docs (~2h)
+  - **Agent:** `Config AGENTS.md`
+  - **Prompt:** "Rode `cargo test -p mobile-dioxus`, `cargo clippy -p mobile-dioxus --all-targets -- -D warnings`, `bash scripts/check-mobile-boundaries.sh` e valide `dx serve --platform android --features mobile` no emulador/desktop; atualize `crates/mobile-dioxus/AGENTS.md`, README e o status deste épico; skill `config-agents-md`."
+
+> **Totais EP-109 (planejado)**: 2 stories (US-064..US-065) · **8 tasks** (apresentação mobile → testes render → validação/docs).
+
+---
+
 ## Cobertura de RN nas tasks (RN-001..RN-009)
 
 | RN | Regra | Story(ies) | Task(s) que garantem |
@@ -1127,3 +1184,4 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 5. Complemento (R1): trilha Modernização Protheus implementada em `ep-106-protheus-showcase-track` (ver §EP-106, `/protheus` e `crates/mock-protheus/AGENTS.md`).
 6. Complemento (MVP nº 1): precificador Mercado Livre implementado em `ep-107-ml-pricer` (ver §EP-107, `/pricing`, `docs/discovery/ml-pricer/*` e `validation.md`); PEND-009..PEND-018 confirmadas em 2026-12-31; próximo passo é archive/merge da change e uso da tela `/pricing` na operação.
 7. Complemento (R1 — Showcase imersivo): implementado e arquivado em `2027-01-01-ep-108-showcase-immersive` (ver §EP-108 e `openspec/specs/showcase/spec.md`).
+8. Mobile (R1 — próximo passo): design profissional do app mobile em **EP-109** (ver §EP-109); iniciar com `openspec-propose "ep-109-mobile-design"`.
