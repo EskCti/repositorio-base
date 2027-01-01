@@ -92,6 +92,7 @@ async fn catalog_project_http_flow() -> Result<(), Box<dyn std::error::Error>> {
         flags: api::modules::flags::FlagsRuntime::default(),
         pdf: api::modules::pdf::PdfRuntime::default(),
         pricing: api::modules::ml_pricing::PricingRuntime::default(),
+        showcase: api::modules::showcase::ShowcaseRuntime::default(),
     };
     let app = api::router(state);
 

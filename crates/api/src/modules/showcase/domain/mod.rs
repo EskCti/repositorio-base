@@ -16,6 +16,8 @@ pub use protheus_track::{
 };
 pub use showcase_entry::ShowcaseEntry;
 pub use value_objects::{
-    DemoLink, IdeaNumber, IdeaSummary, IdeaTitle, ProjectRef, ReadmeMarkdown, ReleaseTag,
-    ShowcaseEntryId, ShowcaseStatus, ShowcaseTrack,
+    cover_url_for, DemoLink, DemoLinkLabel, DetailedDescription, IdeaNumber, IdeaSummary,
+    IdeaTitle, MediaAltText, MediaAsset, MediaCaption, MediaGallery, MediaKind, MediaThumbnailUrl,
+    MediaUrl, ProjectRef, ReadmeMarkdown, ReleaseTag, RepositoryLink, ShowcaseEntryId,
+    ShowcaseStatus, ShowcaseTrack,
 };

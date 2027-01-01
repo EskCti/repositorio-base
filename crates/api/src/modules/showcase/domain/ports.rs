@@ -4,7 +4,9 @@ use uuid::Uuid;
 
 use super::protheus_track::ProtheusProofSnapshot;
 use super::showcase_entry::ShowcaseEntry;
-use super::value_objects::{IdeaNumber, ReleaseTag, ShowcaseStatus, ShowcaseTrack};
+use super::value_objects::{
+    cover_url_for, IdeaNumber, MediaAsset, ReleaseTag, ShowcaseStatus, ShowcaseTrack,
+};
 
 /// Porta de persistência do aggregate `ShowcaseEntry`.
 #[async_trait]
@@ -60,9 +62,14 @@ pub struct ShowcaseCard {
     pub track: ShowcaseTrack,
     pub demo_link: Option<String>,
     pub project_ref: Option<Uuid>,
+    pub details_md: String,
+    pub repo_link: Option<String>,
+    pub demo_link_label: Option<String>,
+    pub cover_media_url: Option<String>,
+    pub media_count: u32,
 }
 
-/// Projeção de detalhe (inclui README).
+/// Projeção de detalhe (inclui README e galeria).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShowcaseDetail {
     pub id: Uuid,
@@ -75,6 +82,20 @@ pub struct ShowcaseDetail {
     pub demo_link: Option<String>,
     pub readme_md: String,
     pub project_ref: Option<Uuid>,
+    pub details_md: String,
+    pub repo_link: Option<String>,
+    pub demo_link_label: Option<String>,
+    pub media: Vec<MediaAsset>,
+}
+
+impl ShowcaseDetail {
+    pub fn cover_media_url(&self) -> Option<&str> {
+        cover_url_for(&self.media)
+    }
+
+    pub fn media_count(&self) -> u32 {
+        self.media.len() as u32
+    }
 }
 
 /// Porta da prova viva da trilha Modernização Protheus (ACL ao mock).

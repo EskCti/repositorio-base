@@ -7,3 +7,5 @@ title = "Portfolio Hub Mobile"
 
 [web.resource]
 style = ["assets/style.css"]
+
+[web.resource.dev]

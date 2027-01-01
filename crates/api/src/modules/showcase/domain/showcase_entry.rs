@@ -3,8 +3,9 @@ use shared_kernel::{DomainError, DomainErrors, DomainResult, Entity, EntityId};
 use crate::modules::catalog::domain::ProjectId;
 
 use super::value_objects::{
-    DemoLink, IdeaNumber, IdeaSummary, IdeaTitle, ProjectRef, ReadmeMarkdown, ReleaseTag,
-    ShowcaseEntryId, ShowcaseStatus, ShowcaseTrack,
+    DemoLink, DemoLinkLabel, DetailedDescription, IdeaNumber, IdeaSummary, IdeaTitle, MediaGallery,
+    ProjectRef, ReadmeMarkdown, ReleaseTag, RepositoryLink, ShowcaseEntryId, ShowcaseStatus,
+    ShowcaseTrack,
 };
 
 /// Aggregate root do BC-02 Showcase.
@@ -26,6 +27,10 @@ pub struct ShowcaseEntry {
     demo_link: Option<DemoLink>,
     readme_md: ReadmeMarkdown,
     project_ref: ProjectRef,
+    details_md: DetailedDescription,
+    repo_link: Option<RepositoryLink>,
+    demo_link_label: Option<DemoLinkLabel>,
+    media: MediaGallery,
 }
 
 impl ShowcaseEntry {
@@ -49,6 +54,10 @@ impl ShowcaseEntry {
             demo_link: None,
             readme_md: ReadmeMarkdown::default(),
             project_ref: ProjectRef::none(),
+            details_md: DetailedDescription::default(),
+            repo_link: None,
+            demo_link_label: None,
+            media: MediaGallery::empty(),
         };
         entry.ensure_track_matches_idea()?;
         Ok(entry)
@@ -68,6 +77,10 @@ impl ShowcaseEntry {
         demo_link: Option<DemoLink>,
         readme_md: ReadmeMarkdown,
         project_ref: ProjectRef,
+        details_md: DetailedDescription,
+        repo_link: Option<RepositoryLink>,
+        demo_link_label: Option<DemoLinkLabel>,
+        media: MediaGallery,
     ) -> DomainResult<Self> {
         let entry = Self {
             id,
@@ -80,6 +93,10 @@ impl ShowcaseEntry {
             demo_link,
             readme_md,
             project_ref,
+            details_md,
+            repo_link,
+            demo_link_label,
+            media,
         };
         let mut errors = DomainErrors::new();
         if !entry.track.matches_idea_number(entry.idea_number) {
@@ -159,6 +176,26 @@ impl ShowcaseEntry {
         Ok(())
     }
 
+    pub fn change_details(&mut self, details: DetailedDescription) -> DomainResult<()> {
+        self.details_md = details;
+        Ok(())
+    }
+
+    pub fn change_repo_link(&mut self, link: Option<RepositoryLink>) -> DomainResult<()> {
+        self.repo_link = link;
+        Ok(())
+    }
+
+    pub fn change_demo_link_label(&mut self, label: Option<DemoLinkLabel>) -> DomainResult<()> {
+        self.demo_link_label = label;
+        Ok(())
+    }
+
+    pub fn replace_media(&mut self, media: MediaGallery) -> DomainResult<()> {
+        self.media = media;
+        Ok(())
+    }
+
     pub fn link_project(&mut self, project_id: ProjectId) -> DomainResult<()> {
         self.project_ref = ProjectRef::new(project_id);
         Ok(())
@@ -225,6 +262,30 @@ impl ShowcaseEntry {
 
     pub fn project_ref(&self) -> ProjectRef {
         self.project_ref
+    }
+
+    pub fn details_md(&self) -> &DetailedDescription {
+        &self.details_md
+    }
+
+    pub fn repo_link(&self) -> Option<&RepositoryLink> {
+        self.repo_link.as_ref()
+    }
+
+    pub fn demo_link_label(&self) -> Option<&DemoLinkLabel> {
+        self.demo_link_label.as_ref()
+    }
+
+    pub fn media(&self) -> &MediaGallery {
+        &self.media
+    }
+
+    pub fn cover_media_url(&self) -> Option<&str> {
+        self.media.cover_url()
+    }
+
+    pub fn media_count(&self) -> u32 {
+        self.media.len() as u32
     }
 }
 
@@ -373,6 +434,10 @@ mod tests {
             Some(demo()),
             readme.clone(),
             ProjectRef::none(),
+            DetailedDescription::default(),
+            None,
+            None,
+            MediaGallery::empty(),
         )
         .unwrap();
         assert_eq!(restored.status(), ShowcaseStatus::Done);
@@ -390,6 +455,10 @@ mod tests {
             None,
             readme.clone(),
             ProjectRef::none(),
+            DetailedDescription::default(),
+            None,
+            None,
+            MediaGallery::empty(),
         );
         assert!(invalid.is_err());
 
@@ -404,6 +473,10 @@ mod tests {
             None,
             readme,
             ProjectRef::none(),
+            DetailedDescription::default(),
+            None,
+            None,
+            MediaGallery::empty(),
         )
         .unwrap_err();
         assert_eq!(inconsistent.as_slice().len(), 2);
@@ -481,5 +554,92 @@ mod tests {
     fn entity_trait_exposes_uuid() {
         let entry = make_entry();
         assert_eq!(entry.id().as_uuid(), Entity::id(&entry));
+    }
+    #[test]
+    fn new_rich_fields_default_and_can_be_changed() {
+        let mut entry = make_entry();
+        assert!(entry.details_md().is_empty());
+        assert!(entry.repo_link().is_none());
+        assert!(entry.demo_link_label().is_none());
+        assert!(entry.media().is_empty());
+        assert_eq!(entry.media_count(), 0);
+        assert!(entry.cover_media_url().is_none());
+
+        let details = DetailedDescription::try_new("  # Detalhes  ").unwrap();
+        let repo = RepositoryLink::try_new("https://github.com/acme/repo").unwrap();
+        let label = DemoLinkLabel::try_new("Abrir demonstração").unwrap();
+        entry.change_details(details).unwrap();
+        entry.change_repo_link(Some(repo)).unwrap();
+        entry.change_demo_link_label(Some(label)).unwrap();
+        assert_eq!(entry.details_md().as_str(), "# Detalhes");
+        assert_eq!(
+            entry.repo_link().map(RepositoryLink::as_str),
+            Some("https://github.com/acme/repo")
+        );
+        assert_eq!(
+            entry.demo_link_label().map(DemoLinkLabel::as_str),
+            Some("Abrir demonstração")
+        );
+
+        entry.change_repo_link(None).unwrap();
+        entry.change_demo_link_label(None).unwrap();
+        assert!(entry.repo_link().is_none());
+        assert!(entry.demo_link_label().is_none());
+    }
+
+    #[test]
+    fn replace_media_normalizes_positions_and_computes_cover() {
+        use super::super::value_objects::{
+            MediaAltText, MediaAsset, MediaCaption, MediaKind, MediaThumbnailUrl, MediaUrl,
+        };
+
+        let mut entry = make_entry();
+        let photo = MediaAsset::try_new(
+            5,
+            MediaKind::Photo,
+            MediaUrl::try_new("/media/photo.webp").unwrap(),
+            MediaThumbnailUrl::none(),
+            MediaAltText::try_new("Foto").unwrap(),
+            MediaCaption::try_new(None).unwrap(),
+        )
+        .unwrap();
+        let video = MediaAsset::try_new(
+            9,
+            MediaKind::Video,
+            MediaUrl::try_new("https://cdn.example.com/video.mp4").unwrap(),
+            MediaThumbnailUrl::try_new(Some("https://cdn.example.com/poster.webp")).unwrap(),
+            MediaAltText::try_new("Vídeo").unwrap(),
+            MediaCaption::try_new(Some("  demo  ")).unwrap(),
+        )
+        .unwrap();
+        let gallery = MediaGallery::try_new(vec![video, photo], 8).unwrap();
+        entry.replace_media(gallery).unwrap();
+
+        assert_eq!(entry.media_count(), 2);
+        assert_eq!(entry.media().items()[0].position(), 0);
+        assert_eq!(entry.media().items()[1].position(), 1);
+        assert_eq!(entry.cover_media_url(), Some("/media/photo.webp"));
+    }
+
+    #[test]
+    fn cover_falls_back_to_first_video_poster() {
+        use super::super::value_objects::{
+            MediaAltText, MediaAsset, MediaCaption, MediaKind, MediaThumbnailUrl, MediaUrl,
+        };
+
+        let video = MediaAsset::try_new(
+            0,
+            MediaKind::Video,
+            MediaUrl::try_new("https://cdn.example.com/video.mp4").unwrap(),
+            MediaThumbnailUrl::try_new(Some("https://cdn.example.com/poster.webp")).unwrap(),
+            MediaAltText::try_new("Vídeo").unwrap(),
+            MediaCaption::try_new(None).unwrap(),
+        )
+        .unwrap();
+        let gallery = MediaGallery::restore(vec![video]);
+        assert_eq!(
+            gallery.cover_url(),
+            Some("https://cdn.example.com/poster.webp")
+        );
     }
 }

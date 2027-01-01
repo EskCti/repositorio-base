@@ -2,9 +2,11 @@
 
 **Baseado em**: `docs/discovery/portfolio-base/requirements.md` (RF-001..RF-014, RN-001..RN-009) + `docs/discovery/ml-pricer/requirements.md` (RF-015..RF-023, RN-010..RN-019, RNF-016..RNF-025) + `docs/modeling/portfolio-base/*`
 **Análise DDD**: `ddd-strategic-model.md` + `ddd-tactical-model.md` + `ddd-operational-notes.md`
-**Data**: 2026-12-11 (MVP) · 2026-12-30 (complemento EP-107)
+**Data**: 2026-12-11 (MVP) · 2026-12-30 (complemento EP-107) · 2027-01-01 (planejamento EP-109)
 **Total**: **5 épicos** (3 Bounded Contexts + 2 técnicos) · **24 stories** · **152 tasks** (MVP)
 **Complemento (EP-107)**: **1 épico** (BC-04 `ml-pricing`) · **6 stories** (US-050..US-055) · **34 tasks**
+**Complemento (EP-108)**: **1 épico** (R1 — Showcase imersivo) · **4 stories** (US-060..US-063) · **27 tasks** ✅ implementado (`ep-108-showcase-immersive`, 2027-01-01)
+**Próximo passo (EP-109)**: **1 épico** (R1 — Design profissional do mobile) · **2 stories** (US-064..US-065) · **8 tasks** — planejado (2027-01-01)
 **Perfil de entrega**: `docs/planning/portfolio-base/delivery-profile.md`
 **Stack**: **Rust (Axum + sqlx + Postgres) · Leptos SSR (web admin) · Dioxus (mobile — release futura)** — **fixa**
 **Modo**: `layer-tasks` (inside-out, cada task com **Agent** `display_name` + **Prompt**)
@@ -28,6 +30,12 @@
 
 ### Complemento — MVP nº 1 (EP-107, 50 pts)
 - **EP-107 [MVP]**: Precificador/Auditor Mercado Livre (BC-04 `ml-pricing`, Core) — 6 stories (US-050..US-055) — ✅ implementado (`ep-107-ml-pricer`, 2026-12-31).
+
+### Complemento — R1 (EP-108, Showcase imersivo)
+- **EP-108 [Showcase/R1]**: Showcase imersivo — mídias, modal e hover preview — 4 stories (US-060..US-063) — ✅ implementado (`ep-108-showcase-immersive`, 2027-01-01).
+
+### Próximo passo — R1 (EP-109, Design mobile)
+- **EP-109 [Mobile/R1]**: Design profissional do app mobile (design system, componentes, telas e validação visual) — 2 stories (US-064..US-065) — planejado (ver §EP-109).
 
 ### Release 2 — R1 (fora do MVP — Won't)
 - **EP-100 [TECH/funcional]**: Mobile Dioxus (Login, Perfil, Projects, Showcase) — ✅ implementado (ver §EP-100).
@@ -954,6 +962,181 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 
 ---
 
+## EP-108 [Showcase/R1]: Showcase imersivo — mídias, modal e hover preview
+
+**Descrição**: modernização da vitrine pública `/showcase` para eliminar links quebrados e dar profundidade à apresentação: galeria de fotos/vídeos curtos e descrição detalhada por entrada, links de demo/repositório confiáveis, cards modernos com tilt/spotlight, modal imersivo com carrossel, hover preview de links (site/GitHub) com intenção de hover e edição administrativa das novas informações.
+**BC/SD**: BC-02 Showcase (evolução aditiva do aggregate/contrato) + web público (`crates/web-leptos/src/features/showcase`)
+**Dependências**: EP-000, EP-003, EP-004, EP-106 (24 entradas/trilha); EP-107 apenas como referência de padrão de telas/form admin (sem dependência de dados)
+**Release**: complemento (R1)
+**OpenSpec**: `ep-108-showcase-immersive` (proposta/design/specs/tasks criados)
+**Status (2027-01-01)**: ✅ **Implementado (backend + web)** — `crates/api/src/modules/showcase` (VOs de mídia/conteúdo rico, aggregate com `details_md`/`repo_link`/`demo_link_label`/`media`, `ShowcaseSettings` `SHOWCASE_MEDIA_MAX_ITEMS`/`SHOWCASE_MEDIA_MAX_URL_LEN`, DTOs com `cover_media_url`/`media_count`, persistência sqlx atômica em `showcase_entry_media` via migration `0011_showcase_media.sql`, `UpdateShowcaseEntryUseCase` com omitido-preserva/vazio-limpa, OpenAPI `showcase` e E2E `showcase_e2e.rs`), web `crates/web-leptos/src/features/showcase` (galeria imersiva com pills/tilt/spotlight, modal em `?quadro={idea}` + `MediaCarousel`, `LinkPreviewPopover` com intent/safe bridge/teclado/toque, detalhe rico e edição protegida com `MediaEditor`, máquinas puras em `domain/state.rs` e CSS aurora/glassmorphism com `prefers-reduced-motion`); cobertura backend `showcase/{domain,application}` 98,83% linhas/99,33% regiões, workspace/fmt/clippy/leptos build/memory-check verdes.
+**Escopo**: mídias por entrada (`Photo`/`Video` com pôster/alt/caption/ordem), `details_md`, `repo_link`, `demo_link_label`, `cover_media_url`/`media_count` nos cards, edição protegida (`PUT /api/showcase/{idea}` + `/showcase/{idea}/edit`), modal imersivo com carrossel e deep link `?quadro={idea}`, hover preview de links com site + GitHub, acessibilidade WCAG 2.2 AA, performance (lazy/vídeo mudo pausado) e `prefers-reduced-motion`.
+**Fora do escopo**: upload binário/object storage, galeria no mobile Dioxus, integração real com provedor de IA, checagem online de disponibilidade de links, geração de OG image/analytics.
+**Sugestões registradas (design moderno + IA, roadmap)**: autoria assistida por IA (descrição detalhada/alt-text/tags com aprovação humana via `ShowcaseContentAssistantPort`), busca semântica/command palette, chat RAG por projeto, OG image dinâmica por entrada, analytics de engajamento, transições com View Transitions API.
+
+### US-060: Conteúdo rico e links confiáveis no Showcase (backend)
+> Como dono/visitante, quero mídias, descrição detalhada e links válidos por entrada, para a vitrine não exibir sites inexistentes e apresentar o sistema com profundidade.
+**Bloqueada por**: US-001, US-004, US-030, US-031
+
+- [x] `domain:vo` VOs de mídia e conteúdo rico (~3h)
+  - **Agent:** `Core Value Object (Rust)`
+  - **Prompt:** "Crie `MediaKind`, `MediaUrl` (https ou caminho `/` sem `//`/`..`), `MediaAltText`, `MediaCaption`, `MediaThumbnailUrl`, `MediaAsset`, `MediaGallery` (limite configurável, ordem normalizada), `DetailedDescription`, `RepositoryLink` e `DemoLinkLabel` com `DomainResult` acumulando erros (RN-008); skill `core-value-object-rs`."
+- [x] `domain:entity` Evoluir aggregate `ShowcaseEntry` (~3h)
+  - **Agent:** `Core Entity (Rust)`
+  - **Prompt:** "Adicione `details_md`, `repo_link`, `demo_link_label`, `media` e métodos `change_details`/`change_repo_link`/`change_demo_link_label`/`replace_media`, preservando `publish` (README+demo), `track` imutável e validação acumulada; skill `core-entity-rs`."
+- [x] `test:unit` Testes de domínio de mídia/aggregate (~2h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste mídias válidas, erros acumulados (alt ausente, vídeo sem pôster, URL inválida, limite), ordem normalizada, limpeza/preservação e regressão de publish/trilha (`cargo test -p api showcase::domain`)."
+- [x] `app:dto` DTOs/projeções do Showcase (~2h)
+  - **Agent:** `Core DTO (Rust)`
+  - **Prompt:** "Estenda `ShowcaseEntryInDTO`/`OutDTO`/`ShowcaseCardDTO`/detalhe com `details_md`, `repo_link`, `demo_link_label`, `media[]`, `cover_media_url` e `media_count` (+`ToSchema`); skill `core-dto-rs`."
+- [x] `app:usecase` `UpdateShowcaseEntryUseCase` + queries (~3h)
+  - **Agent:** `Core Use Case (Rust)`
+  - **Prompt:** "Aplique os novos campos no update com semântica 'omitido preserva / vazio limpa', injete `ShowcaseSettings` e atualize List/Get para capa/contagem/mídias/descrição/links; skills `core-use-case-rs`/`core-query-cqrs-rs`."
+- [x] `test:unit` Testes de aplicação do Showcase (~2h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste atualização/limpeza/preservação de mídias e links, mapeamento de capa/contagem/ordem, erros acumulados e limites (`cargo test -p api showcase::application`)."
+- [x] `infra:migration` Migration `0011_showcase_media.sql` (~1h)
+  - **Agent:** `Config SQLx (Rust)`
+  - **Prompt:** "Adicione colunas `details_md`/`repo_link`/`demo_link_label` com checks em `showcase_entries` e crie `showcase_entry_media` (unique `(idea_number, position)`, vídeo exige `thumbnail_url`, FK `ON DELETE CASCADE`); skill `config-sqlx-rs`."
+- [x] `infra:persistence` Repositórios sqlx + seed preservando (~3h)
+  - **Agent:** `Backend Data (Rust)`
+  - **Prompt:** "Implemente persistência/substituição atômica de mídias, leitura de card (capa/contagem) e detalhe ordenado, e garanta que `bulk_upsert_seed` não limpe mídias/descrição/links; skill `backend-data-rs`."
+- [x] `infra:config` `ShowcaseSettings` e env (~1h)
+  - **Agent:** `Config SQLx (Rust)`
+  - **Prompt:** "Adicione `SHOWCASE_MEDIA_MAX_ITEMS` (default 8) e `SHOWCASE_MEDIA_MAX_URL_LEN` (default 2048) em `config.rs`/`.env.example`, injetados na composição."
+- [x] `interface:controller` Handlers `GET/PUT /api/showcase` (~2h)
+  - **Agent:** `Backend Controller (Rust)`
+  - **Prompt:** "Atualize os handlers existentes para os novos campos mantendo 200/400/401/404 e `{errors:[...]}` sem criar endpoints novos; skill `backend-controller-rs`."
+- [x] `interface:docs` OpenAPI do Showcase (~1h)
+  - **Agent:** `API Docs (Rust / utoipa)`
+  - **Prompt:** "Anote os novos campos/DTOs no agregador OpenAPI `/docs`; skill `api-docs-rs`."
+- [x] `test:e2e` E2E Showcase estendido (~3h)
+  - **Agent:** `E2E Tests (Rust)`
+  - **Prompt:** "Estenda `crates/api/tests/showcase_e2e.rs` com leitura pública (capa/contagem/mídia/descrição/links), edição, erros acumulados, limite, limpeza/preservação, 401/404 e re-seed preservando mídias; skill `test-e2e-rs`."
+
+### US-061: Edição administrativa de mídias, descrição e links (web)
+> Como usuário autenticado, quero editar mídias/descrição/links na tela da entrada, para manter a vitrine rica e sem links quebrados.
+**Bloqueada por**: US-060, US-014, US-033
+
+- [x] `interface:entity` Modelos/DTOs e máquinas de estado puras (~3h)
+  - **Agent:** `Frontend Entity (Leptos)`
+  - **Prompt:** "Estenda os DTOs espelho do Showcase (`MediaAsset`, `MediaKind`, `details_md`, `repo_link`, `demo_link_label`, `cover_media_url`, `media_count`) e crie `CarouselState`, `HoverPreviewState` e `MediaEditorState` puros com testes; skill `frontend-entity-leptos`."
+- [x] `interface:usecase` Use cases/ports do Showcase (~2h)
+  - **Agent:** `Frontend UseCase (Leptos)`
+  - **Prompt:** "Atualize os use cases/ports de leitura/edição para novos campos e operações de mídia, preservando `{errors:[...]}`; skill `frontend-usecase-leptos`."
+- [x] `interface:repository` `HttpShowcaseApi` estendido (~2h)
+  - **Agent:** `Frontend Repository (Leptos)`
+  - **Prompt:** "Serialização/desserialização dos novos campos e erros completos no repositório HTTP; skill `frontend-repository-leptos`."
+- [x] `interface:form-web` Editor de mídias/descrição/links (~3h)
+  - **Agent:** `Frontend Form (Leptos)`
+  - **Prompt:** "Atualize `/showcase/{idea}/edit` com descrição detalhada, `repo_link`, `demo_link_label` e editor de mídias (adicionar/remover/reordenar, Photo/Video, URL/thumbnail/alt/caption, pré-visualização) exibindo a lista completa de erros; skill `frontend-form-leptos`."
+- [x] `test:unit-web` Testes web do Showcase (~2h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste máquinas de estado, use cases, mapeamento de erros e fallback sem mídia (`cargo test -p web-leptos`)."
+
+### US-062: Galeria imersiva com modal e carrossel (web)
+> Como visitante, quero uma vitrine moderna onde clicar no card abre um modal com fotos/vídeos e descrição detalhada, para conhecer o sistema sem cair em site inexistente.
+**Bloqueada por**: US-061
+
+- [x] `infra:web` Features `web-sys`/timers wasm (~1h)
+  - **Agent:** `Config Project (Leptos)`
+  - **Prompt:** "Habilite features `web-sys` (PointerEvent/KeyboardEvent/HtmlVideoElement/DomRect/Node) e timers apenas em `cfg(target_arch = \"wasm32\")`, sem browser APIs no SSR; skill `config-project-leptos`."
+- [x] `interface:styles` Design system da vitrine (~2h)
+  - **Agent:** `Frontend Page (Leptos)`
+  - **Prompt:** "Adicione em `style/main.css` aurora/gradiente, glassmorphism, tilt/spotlight, animações de modal/carrossel/skeleton e `prefers-reduced-motion`; skill `frontend-page-leptos`."
+- [x] `interface:page` Galeria + `ShowcaseCard` modernizados (~3h)
+  - **Agent:** `Frontend Page (Leptos)`
+  - **Prompt:** "Refatore `/showcase` com filtros em pills animadas, cards com mídia de capa lazy, tilt 3D/spotlight via `pointermove`, badges e fallback 'Demo em breve' sem link quebrado; skill `frontend-page-leptos`."
+- [x] `interface:page` Modal imersivo + carrossel de mídias (~4h)
+  - **Agent:** `Frontend Page (Leptos)`
+  - **Prompt:** "Crie `ShowcaseMediaModal` + `MediaCarousel` com abertura por clique sincronizada em `?quadro={idea}`, carrossel de fotos/vídeos (arraste/inércia/setas/thumbnails/dots), descrição detalhada, links demo/GitHub, 'Ver página completa', foco preso/restaurado, `Esc`, vídeo mudo/loop pausado ao fechar e fallback sem mídia; skill `frontend-page-leptos`."
+- [x] `interface:page` Detalhe `/showcase/{idea}` atualizado (~1h)
+  - **Agent:** `Frontend Page (Leptos)`
+  - **Prompt:** "Exiba mídias/descrição detalhada/links no detalhe público mantendo a página completa acessível a partir do modal; skill `frontend-page-leptos`."
+
+### US-063: Hover preview de links com site e GitHub (web)
+> Como visitante, quero passar o mouse no link de demo e ver uma prévia com foto/vídeo, link do site e GitHub, para decidir se abro o destino.
+**Bloqueada por**: US-062
+
+- [x] `interface:page` `LinkPreviewPopover` (~3h)
+  - **Agent:** `Frontend Page (Leptos)`
+  - **Prompt:** "Implemente hover/focus preview do link de demo (texto = rótulo/título, abertura com intenção 150ms, permanência ao entrar no quadro/safe bridge, fechamento com tolerância 200ms/`Esc`, suporte a toque, mídia estática/vídeo mudo/loop e botões de site/GitHub apenas quando configurados); skill `frontend-page-leptos`."
+- [x] `test:unit-web` Testes do hover preview (~1h)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Teste a máquina de estado do hover (Pending/Open/Closing, cancelamento, toque/teclado) e fallbacks (`cargo test -p web-leptos`)."
+
+### Fechamento EP-108
+- [x] `test:coverage` Cobertura ≥95% domain+application do Showcase (~30min)
+  - **Agent:** `Unit Tests (Rust)`
+  - **Prompt:** "Rode `cargo llvm-cov` e garanta ≥95% lines em `crates/api/src/modules/showcase/{domain,application}`; anexe o resumo ao PR."
+- [x] `quality:ci-verify` Pipeline/DoD completo (~1h)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Rode `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` e `cargo leptos build`; corrija regressões; skill `config-cicd-rs`."
+- [x] `quality:memory-leak` Memory-check Rust (~30min)
+  - **Agent:** `Config CI/CD (Rust)`
+  - **Prompt:** "Rode `bash scripts/check-memory-rs.sh` e confirme ausência de findings críticos."
+- [x] `docs:agents` Atualizar docs/AGENTS/backlog/OpenSpec (~1h)
+  - **Agent:** `Config AGENTS.md`
+  - **Prompt:** "Atualize `AGENTS.md` (raiz, `crates/api`, `crates/web-leptos`), status do EP-108 no backlog e specs/main; valide `openspec validate ep-108-showcase-immersive --strict`; skill `config-agents-md`."
+
+> **Totais EP-108**: 4 stories (US-060..US-063) · **27 tasks** (inside-out: domain → application → infrastructure → interfaces/http → web → apresentação → qualidade/docs). Delta de capability: `showcase` (arquivado em `openspec/changes/archive/2027-01-01-ep-108-showcase-immersive/specs/showcase/spec.md`; spec principal em `openspec/specs/showcase/spec.md`).
+
+---
+
+## EP-109 [Mobile/R1]: Design profissional do app mobile
+
+**Descrição**: elevar a UI do app `crates/mobile-dioxus` de um layout funcional para uma experiência móvel profissional — design system, componentes reutilizáveis, hierarquia visual, estados de feedback e consistência com a identidade do Portfolio Hub — sem alterar contratos da API nem regras de negócio.
+**BC/SD**: camada de apresentação do app mobile (`presentation`, `widgets`, `navigation`, `assets/style.css`; sem BC novo)
+**Dependências**: EP-100, EP-106, EP-108
+**Release**: R1
+**OpenSpec**: `ep-109-mobile-design` (a propor)
+**Status (2027-01-01)**: **Planejado — próximo passo (não implementado)**
+**Escopo**:
+- Design system mobile: tokens de cor, tipografia, espaçamento, raio, sombra e movimento; tema claro/escuro conforme preferência do sistema; safe areas e acessibilidade (contraste, foco, áreas de toque ≥44px).
+- Componentes reutilizáveis: botões, inputs, cards, chips/badges, topbar, bottom nav com estado ativo, loading/skeleton e estados vazio/erro.
+- Revisão visual das telas Login, Perfil, Home, Projetos (lista/detalhe/formulário) e Showcase (galeria/detalhe), com layout mobile-first e feedback de carregamento/erro/sucesso.
+- Atualização dos render tests e validação visual no emulador Android e no desktop.
+**Fora do escopo**: mudanças de API/domínio/contrato, novos fluxos de negócio, persistência de sessão, offline, push/notificações nativas, publicação em lojas e redesign do web.
+
+### US-064: Design system, shell e componentes base do mobile
+> Como usuário do app, quero uma interface consistente e moderna em todas as telas, para perceber o Portfolio Hub como produto profissional.
+**Bloqueada por**: EP-100
+
+- [ ] `interface:styles` Tokens visuais e base CSS mobile (~2h)
+  - **Agent:** `Core Dioxus Widget (Rust)`
+  - **Prompt:** "Defina em `crates/mobile-dioxus/assets/style.css` tokens de cor/tipografia/espaçamento/raio/sombra/movimento, tema claro/escuro conforme preferência do sistema, safe-area e estados de foco; preserve ou atualize em conjunto as classes usadas pelos widgets/telas, sem novas dependências no crate; skill `core-dioxus-widget-rs`."
+- [ ] `interface:widgets` Biblioteca de widgets reutilizáveis (~3h)
+  - **Agent:** `Core Dioxus Widget (Rust)`
+  - **Prompt:** "Crie/evolua widgets em `crates/mobile-dioxus/src/widgets` (botão, campo, card, chip/badge, skeleton, loading/empty/error, topbar) com props tipadas, áreas de toque ≥44px, ARIA e estados disabled/loading; skill `core-dioxus-widget-rs`."
+- [ ] `interface:navigation` Shell e navegação inferior com estado ativo (~2h)
+  - **Agent:** `Core Dioxus Navigation (Rust)`
+  - **Prompt:** "Atualize `navigation/shell.rs` e `widgets/bottom_nav.rs` para layout profissional com topbar contextual, bottom nav com indicador ativo/ícones e suporte a safe-area, mantendo rotas/guards atuais; skill `core-dioxus-navigation-rs`."
+
+### US-065: Redesign das telas e validação visual do mobile
+> Como usuário, quero telas bem hierarquizadas e com feedback claro, para usar o app em celular sem atrito.
+**Bloqueada por**: US-064
+
+- [ ] `interface:screens` Login e Perfil (~2h)
+  - **Agent:** `Core Dioxus Screen (Rust)`
+  - **Prompt:** "Redesenhe `LoginScreen` e `ProfileScreen` com hierarquia visual, marca, campos/erros/loading e ações claras; mantenha validações e a lista completa de mensagens; skill `core-dioxus-screen-rs`."
+- [ ] `interface:screens` Home, Projetos e formulário (~4h)
+  - **Agent:** `Core Dioxus Screen (Rust)`
+  - **Prompt:** "Redesenhe Home, lista/detalhe de Projetos e formulário com cards de saúde, chips de status, layout mobile-first, CTA adequado, estados vazio/erro/loading e somente leitura para arquivados; preserve regras e campos atuais; skill `core-dioxus-screen-rs`."
+- [ ] `interface:screens` Showcase galeria e detalhe (~3h)
+  - **Agent:** `Core Dioxus Screen (Rust)`
+  - **Prompt:** "Redesenhe galeria e detalhe do Showcase com cards com capa/mídia quando houver, filtros em pills, badges de trilha/status, detalhe rico (descrição/links/README) e fallbacks; preserve `1..=24` e leitura pública; skill `core-dioxus-screen-rs`."
+- [ ] `test:render` Render tests, acessibilidade e regressão visual (~2h)
+  - **Agent:** `Test Dioxus Unit (Rust)`
+  - **Prompt:** "Atualize `crates/mobile-dioxus/tests/render_screens.rs` para cobrir classes/estados/ARIA das novas telas e widgets; rode `cargo test -p mobile-dioxus --test render_screens` e mantenha cobertura domain+application ≥95%; skill `test-dioxus-unit-rs`."
+- [ ] `quality:verify` Validação no emulador/desktop e docs (~2h)
+  - **Agent:** `Config AGENTS.md`
+  - **Prompt:** "Rode `cargo test -p mobile-dioxus`, `cargo clippy -p mobile-dioxus --all-targets -- -D warnings`, `bash scripts/check-mobile-boundaries.sh` e valide `dx serve --platform android --features mobile` no emulador/desktop; atualize `crates/mobile-dioxus/AGENTS.md`, README e o status deste épico; skill `config-agents-md`."
+
+> **Totais EP-109 (planejado)**: 2 stories (US-064..US-065) · **8 tasks** (apresentação mobile → testes render → validação/docs).
+
+---
+
 ## Cobertura de RN nas tasks (RN-001..RN-009)
 
 | RN | Regra | Story(ies) | Task(s) que garantem |
@@ -1000,3 +1183,5 @@ cobertura Identity domain+application **≥95%**, `cargo leptos build` (SSR+wasm
 4. Mobile (R1): implementado em `ep-100-mobile-dioxus` (ver §EP-100 e `crates/mobile-dioxus/AGENTS.md`).
 5. Complemento (R1): trilha Modernização Protheus implementada em `ep-106-protheus-showcase-track` (ver §EP-106, `/protheus` e `crates/mock-protheus/AGENTS.md`).
 6. Complemento (MVP nº 1): precificador Mercado Livre implementado em `ep-107-ml-pricer` (ver §EP-107, `/pricing`, `docs/discovery/ml-pricer/*` e `validation.md`); PEND-009..PEND-018 confirmadas em 2026-12-31; próximo passo é archive/merge da change e uso da tela `/pricing` na operação.
+7. Complemento (R1 — Showcase imersivo): implementado e arquivado em `2027-01-01-ep-108-showcase-immersive` (ver §EP-108 e `openspec/specs/showcase/spec.md`).
+8. Mobile (R1 — próximo passo): design profissional do app mobile em **EP-109** (ver §EP-109); iniciar com `openspec-propose "ep-109-mobile-design"`.
