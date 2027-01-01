@@ -263,6 +263,38 @@ impl PdfSettings {
     }
 }
 
+/// Configuração do BC-02 Showcase (EP-108).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShowcaseSettings {
+    pub media_max_items: usize,
+    pub media_max_url_len: usize,
+}
+
+impl Default for ShowcaseSettings {
+    fn default() -> Self {
+        Self {
+            media_max_items: 8,
+            media_max_url_len: 2048,
+        }
+    }
+}
+
+impl ShowcaseSettings {
+    fn from_env() -> Result<Self, String> {
+        let defaults = Self::default();
+        Ok(Self {
+            media_max_items: parse_env_positive_usize(
+                "SHOWCASE_MEDIA_MAX_ITEMS",
+                defaults.media_max_items,
+            )?,
+            media_max_url_len: parse_env_positive_usize(
+                "SHOWCASE_MEDIA_MAX_URL_LEN",
+                defaults.media_max_url_len,
+            )?,
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub bind_addr: String,
@@ -275,6 +307,7 @@ pub struct Settings {
     pub flags: FlagsSettings,
     pub pdf: PdfSettings,
     pub pricing: PricingSettings,
+    pub showcase: ShowcaseSettings,
     pub observability: ObservabilitySettings,
 }
 
@@ -362,6 +395,7 @@ impl Settings {
         let flags = FlagsSettings::from_env()?;
         let pdf = PdfSettings::from_env()?;
         let pricing = PricingSettings::from_env()?;
+        let showcase = ShowcaseSettings::from_env()?;
         let observability = ObservabilitySettings::from_env()?;
 
         Ok(Self {
@@ -375,6 +409,7 @@ impl Settings {
             flags,
             pdf,
             pricing,
+            showcase,
             observability,
         })
     }
@@ -423,6 +458,8 @@ mod tests {
             "PDF_MAX_SECTIONS",
             "PDF_MAX_ROWS",
             "PDF_CHUNK_BYTES",
+            "SHOWCASE_MEDIA_MAX_ITEMS",
+            "SHOWCASE_MEDIA_MAX_URL_LEN",
             "LOG_FORMAT",
             "METRICS_LATENCY_BUCKETS",
             "OTEL_SAMPLE_RATIO",
@@ -447,6 +484,7 @@ mod tests {
         assert_eq!(settings.bulk, BulkSettings::default());
         assert_eq!(settings.flags, FlagsSettings::default());
         assert_eq!(settings.pdf, PdfSettings::default());
+        assert_eq!(settings.showcase, ShowcaseSettings::default());
         assert_eq!(settings.observability, ObservabilitySettings::default());
         assert_eq!(settings.auth_config().jwt_secret, "top-secret");
         assert_eq!(settings.auth_config().jwt_ttl_minutes, 60);
@@ -556,6 +594,29 @@ mod tests {
             "PDF_CHUNK_BYTES must be greater than zero"
         );
         env::set_var("PDF_CHUNK_BYTES", "4096");
+
+        env::set_var("SHOWCASE_MEDIA_MAX_ITEMS", "12");
+        env::set_var("SHOWCASE_MEDIA_MAX_URL_LEN", "4096");
+        let settings = Settings::from_env().expect("settings with showcase envs");
+        assert_eq!(settings.showcase.media_max_items, 12);
+        assert_eq!(settings.showcase.media_max_url_len, 4096);
+        env::set_var("SHOWCASE_MEDIA_MAX_ITEMS", "0");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "SHOWCASE_MEDIA_MAX_ITEMS must be greater than zero"
+        );
+        env::set_var("SHOWCASE_MEDIA_MAX_ITEMS", "bad");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "SHOWCASE_MEDIA_MAX_ITEMS must be an integer"
+        );
+        env::set_var("SHOWCASE_MEDIA_MAX_ITEMS", "12");
+        env::set_var("SHOWCASE_MEDIA_MAX_URL_LEN", "0");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "SHOWCASE_MEDIA_MAX_URL_LEN must be greater than zero"
+        );
+        env::set_var("SHOWCASE_MEDIA_MAX_URL_LEN", "4096");
 
         env::set_var("GATEWAY_RATE_LIMIT_MAX", "not-a-number");
         assert_eq!(
@@ -709,6 +770,42 @@ mod tests {
                 .expect("zero ratio")
                 .otel_sample_ratio,
             0.0
+        );
+
+        for (key, value) in previous {
+            restore(key, value);
+        }
+    }
+    #[test]
+    fn showcase_settings_defaults_and_validation() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poison| poison.into_inner());
+        let keys = [
+            "DATABASE_URL",
+            "JWT_SECRET",
+            "SHOWCASE_MEDIA_MAX_ITEMS",
+            "SHOWCASE_MEDIA_MAX_URL_LEN",
+        ];
+        let previous: Vec<(&str, Option<String>)> =
+            keys.iter().map(|key| (*key, env::var(key).ok())).collect();
+        env::set_var("DATABASE_URL", "postgres://u:p@localhost/db");
+        env::set_var("JWT_SECRET", "top-secret");
+        env::remove_var("SHOWCASE_MEDIA_MAX_ITEMS");
+        env::remove_var("SHOWCASE_MEDIA_MAX_URL_LEN");
+
+        let settings = Settings::from_env().unwrap();
+        assert_eq!(settings.showcase.media_max_items, 8);
+        assert_eq!(settings.showcase.media_max_url_len, 2048);
+
+        env::set_var("SHOWCASE_MEDIA_MAX_ITEMS", "3");
+        env::set_var("SHOWCASE_MEDIA_MAX_URL_LEN", "512");
+        let settings = Settings::from_env().unwrap();
+        assert_eq!(settings.showcase.media_max_items, 3);
+        assert_eq!(settings.showcase.media_max_url_len, 512);
+
+        env::set_var("SHOWCASE_MEDIA_MAX_URL_LEN", "0");
+        assert_eq!(
+            Settings::from_env().unwrap_err(),
+            "SHOWCASE_MEDIA_MAX_URL_LEN must be greater than zero"
         );
 
         for (key, value) in previous {

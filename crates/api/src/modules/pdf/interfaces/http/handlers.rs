@@ -166,6 +166,7 @@ mod tests {
             flags: FlagsRuntime::default(),
             pdf: PdfRuntime::new(settings),
             pricing: crate::modules::ml_pricing::PricingRuntime::default(),
+            showcase: crate::modules::showcase::ShowcaseRuntime::default(),
         }
     }
 

@@ -133,6 +133,8 @@ impl Modify for SecurityAddon {
         crate::modules::catalog::application::dto::TeamSummaryOutDTO,
         crate::modules::showcase::application::dto::ShowcaseEntryInDTO,
         crate::modules::showcase::application::dto::ShowcaseEntryOutDTO,
+        crate::modules::showcase::application::dto::MediaAssetInDTO,
+        crate::modules::showcase::application::dto::MediaAssetOutDTO,
         crate::modules::showcase::application::dto::ShowcaseCardDTO,
         crate::modules::showcase::application::dto::ShowcasePageOutDTO,
         crate::modules::showcase::application::dto::ListShowcaseParams,

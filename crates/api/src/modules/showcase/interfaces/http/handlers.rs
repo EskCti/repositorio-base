@@ -120,7 +120,7 @@ pub async fn get_showcase_entry(
     Ok(Json(output))
 }
 
-/// Edita status, demo link, README e `project_ref` de uma entrada (Bearer JWT).
+/// Edita status, links, descrição, README, `project_ref` e mídias (Bearer JWT).
 #[utoipa::path(
     tag = "showcase",
     put,
@@ -145,10 +145,14 @@ pub async fn update_showcase_entry(
     let idea_number = parse_idea_path(&idea)?;
     let Json(input) = body.map_err(map_json_rejection)?;
     let (entries, projects) = dependencies(&state);
-    let output = UpdateShowcaseEntryUseCase::new(entries, projects)
-        .execute(idea_number, input)
-        .await
-        .map_err(map_showcase_error)?;
+    let output = UpdateShowcaseEntryUseCase::with_settings(
+        entries,
+        projects,
+        state.showcase.settings.clone(),
+    )
+    .execute(idea_number, input)
+    .await
+    .map_err(map_showcase_error)?;
     Ok(Json(output))
 }
 

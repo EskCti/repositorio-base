@@ -262,6 +262,11 @@ pub fn sample_card(idea: u8) -> ShowcaseCard {
         track: track_for(idea),
         demo_link: None,
         project_ref: None,
+        details_md: String::new(),
+        repo_link: None,
+        demo_link_label: None,
+        cover_media_url: None,
+        media_count: 0,
     }
 }
 
@@ -278,6 +283,10 @@ pub fn sample_detail(idea: u8) -> ShowcaseDetail {
         demo_link: Some("https://demo.example.com".into()),
         readme_md: "# Why this architecture".into(),
         project_ref: None,
+        details_md: String::new(),
+        repo_link: None,
+        demo_link_label: None,
+        media: Vec::new(),
     }
 }
 

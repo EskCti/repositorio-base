@@ -1,12 +1,15 @@
 use std::sync::Arc;
 
-use shared_kernel::{DomainErrors, DomainResult};
+use shared_kernel::{DomainError, DomainErrors, DomainResult};
 
+use crate::config::ShowcaseSettings;
 use crate::modules::catalog::domain::ports::ProjectLookupPort;
 use crate::modules::catalog::domain::ProjectId;
 use crate::modules::showcase::domain::ports::ShowcaseEntryRepository;
 use crate::modules::showcase::domain::{
-    DemoLink, IdeaNumber, ProjectRef, ReadmeMarkdown, ShowcaseEntryPublished, ShowcaseStatus,
+    DemoLink, DemoLinkLabel, DetailedDescription, IdeaNumber, MediaAltText, MediaAsset,
+    MediaCaption, MediaGallery, MediaKind, MediaThumbnailUrl, MediaUrl, ProjectRef, ReadmeMarkdown,
+    RepositoryLink, ShowcaseEntryPublished, ShowcaseStatus,
 };
 
 use super::dto::{ShowcaseEntryInDTO, ShowcaseEntryOutDTO};
@@ -24,10 +27,23 @@ enum ProjectChange {
     Set(ProjectId),
 }
 
-/// Edição de status, demo link, README e `project_ref` de uma entrada.
+enum OptionalChange<T> {
+    Unchanged,
+    Clear,
+    Set(T),
+}
+
+enum MediaChange {
+    Unchanged,
+    Clear,
+    Set(MediaGallery),
+}
+
+/// Edição de status, links, descrição, README, `project_ref` e galeria de mídias.
 pub struct UpdateShowcaseEntryUseCase {
     entries: Arc<dyn ShowcaseEntryRepository>,
     projects: Arc<dyn ProjectLookupPort>,
+    settings: ShowcaseSettings,
 }
 
 impl UpdateShowcaseEntryUseCase {
@@ -35,7 +51,19 @@ impl UpdateShowcaseEntryUseCase {
         entries: Arc<dyn ShowcaseEntryRepository>,
         projects: Arc<dyn ProjectLookupPort>,
     ) -> Self {
-        Self { entries, projects }
+        Self::with_settings(entries, projects, ShowcaseSettings::default())
+    }
+
+    pub fn with_settings(
+        entries: Arc<dyn ShowcaseEntryRepository>,
+        projects: Arc<dyn ProjectLookupPort>,
+        settings: ShowcaseSettings,
+    ) -> Self {
+        Self {
+            entries,
+            projects,
+            settings,
+        }
     }
 
     pub async fn execute(
@@ -75,6 +103,29 @@ impl UpdateShowcaseEntryUseCase {
             None => None,
         };
 
+        let details = match input.details_md.as_deref() {
+            Some(raw) => accumulate(DetailedDescription::try_new(raw), &mut errors),
+            None => None,
+        };
+
+        let repo_change = match input.repo_link.as_deref() {
+            None => OptionalChange::Unchanged,
+            Some(raw) if raw.trim().is_empty() => OptionalChange::Clear,
+            Some(raw) => match accumulate(RepositoryLink::try_new(raw), &mut errors) {
+                Some(link) => OptionalChange::Set(link),
+                None => OptionalChange::Unchanged,
+            },
+        };
+
+        let label_change = match input.demo_link_label.as_deref() {
+            None => OptionalChange::Unchanged,
+            Some(raw) if raw.trim().is_empty() => OptionalChange::Clear,
+            Some(raw) => match accumulate(DemoLinkLabel::try_new(raw), &mut errors) {
+                Some(label) => OptionalChange::Set(label),
+                None => OptionalChange::Unchanged,
+            },
+        };
+
         let project_change = match input.project_ref.as_deref() {
             None => ProjectChange::Unchanged,
             Some(raw) if raw.trim().is_empty() => ProjectChange::Clear,
@@ -87,6 +138,68 @@ impl UpdateShowcaseEntryUseCase {
             },
         };
 
+        let media_change = match input.media {
+            None => MediaChange::Unchanged,
+            Some(items) if items.is_empty() => MediaChange::Clear,
+            Some(items) => {
+                let total = items.len();
+                if total > self.settings.media_max_items {
+                    errors.add(DomainError::validation(format!(
+                        "media gallery supports at most {} items",
+                        self.settings.media_max_items
+                    )));
+                }
+                let mut assets = Vec::with_capacity(total);
+                for (index, item) in items.into_iter().enumerate() {
+                    let kind = accumulate(MediaKind::parse(&item.kind), &mut errors);
+                    let url = accumulate(
+                        MediaUrl::try_new_with_limit(&item.url, self.settings.media_max_url_len),
+                        &mut errors,
+                    );
+                    let thumbnail = accumulate(
+                        MediaThumbnailUrl::try_new_with_limit(
+                            item.thumbnail_url.as_deref(),
+                            self.settings.media_max_url_len,
+                        ),
+                        &mut errors,
+                    );
+                    let alt = accumulate(MediaAltText::try_new(&item.alt_text), &mut errors);
+                    let caption =
+                        accumulate(MediaCaption::try_new(item.caption.as_deref()), &mut errors);
+                    let position = u16::try_from(index).unwrap_or(u16::MAX);
+                    match (kind, url, thumbnail, alt, caption) {
+                        (Some(kind), Some(url), Some(thumbnail), Some(alt), Some(caption)) => {
+                            if let Some(asset) = accumulate(
+                                MediaAsset::try_new(position, kind, url, thumbnail, alt, caption),
+                                &mut errors,
+                            ) {
+                                assets.push(asset);
+                            }
+                        }
+                        (Some(kind), _, Some(thumbnail), _, _)
+                            if kind.is_video() && thumbnail.is_none() =>
+                        {
+                            errors.add(DomainError::validation(
+                                "video media requires a thumbnail/poster URL",
+                            ));
+                        }
+                        _ => {}
+                    }
+                }
+                if !errors.is_empty() {
+                    MediaChange::Unchanged
+                } else {
+                    match MediaGallery::try_new(assets, self.settings.media_max_items) {
+                        Ok(gallery) => MediaChange::Set(gallery),
+                        Err(found) => {
+                            errors.extend(found);
+                            MediaChange::Unchanged
+                        }
+                    }
+                }
+            }
+        };
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -94,6 +207,54 @@ impl UpdateShowcaseEntryUseCase {
         if let ProjectChange::Set(project_id) = project_change {
             if !self.projects.project_exists(*project_id.as_uuid()).await? {
                 return Err(project_ref_not_found());
+            }
+        }
+
+        if let Some(details) = details {
+            if let Err(found) = entry.change_details(details) {
+                errors.extend(found);
+            }
+        }
+
+        match repo_change {
+            OptionalChange::Unchanged => {}
+            OptionalChange::Clear => {
+                if let Err(found) = entry.change_repo_link(None) {
+                    errors.extend(found);
+                }
+            }
+            OptionalChange::Set(link) => {
+                if let Err(found) = entry.change_repo_link(Some(link)) {
+                    errors.extend(found);
+                }
+            }
+        }
+
+        match label_change {
+            OptionalChange::Unchanged => {}
+            OptionalChange::Clear => {
+                if let Err(found) = entry.change_demo_link_label(None) {
+                    errors.extend(found);
+                }
+            }
+            OptionalChange::Set(label) => {
+                if let Err(found) = entry.change_demo_link_label(Some(label)) {
+                    errors.extend(found);
+                }
+            }
+        }
+
+        match media_change {
+            MediaChange::Unchanged => {}
+            MediaChange::Clear => {
+                if let Err(found) = entry.replace_media(MediaGallery::empty()) {
+                    errors.extend(found);
+                }
+            }
+            MediaChange::Set(media) => {
+                if let Err(found) = entry.replace_media(media) {
+                    errors.extend(found);
+                }
             }
         }
 
@@ -188,6 +349,7 @@ mod tests {
             demo_link: Some("https://demo.example.com".into()),
             readme_md: Some("# Why".into()),
             project_ref: None,
+            ..Default::default()
         };
         let output = use_case(repo.clone(), projects)
             .execute(IdeaNumber::try_new(1).unwrap(), input)
@@ -310,6 +472,7 @@ mod tests {
             demo_link: Some("not-a-url".into()),
             readme_md: None,
             project_ref: Some("not-a-uuid".into()),
+            ..Default::default()
         };
         let errors = use_case(repo, projects)
             .execute(IdeaNumber::try_new(1).unwrap(), input)
@@ -330,6 +493,7 @@ mod tests {
                     demo_link: Some("https://demo.example.com".into()),
                     readme_md: Some("# Why".into()),
                     project_ref: None,
+                    ..Default::default()
                 },
             )
             .await
@@ -386,11 +550,235 @@ mod tests {
                     demo_link: Some("   ".into()),
                     readme_md: None,
                     project_ref: None,
+                    ..Default::default()
                 },
             )
             .await
             .unwrap();
         assert_eq!(output.status, "Planned");
         assert!(output.demo_link.is_none());
+    }
+    fn photo_in(
+        kind: &str,
+        url: &str,
+        alt: &str,
+    ) -> crate::modules::showcase::application::dto::MediaAssetInDTO {
+        crate::modules::showcase::application::dto::MediaAssetInDTO {
+            kind: kind.into(),
+            url: url.into(),
+            thumbnail_url: None,
+            alt_text: alt.into(),
+            caption: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn updates_rich_fields_and_media_additively() {
+        let (repo, projects) = setup();
+        let input = ShowcaseEntryInDTO {
+            details_md: Some("  # Detalhes  ".into()),
+            repo_link: Some("https://github.com/acme/repo".into()),
+            demo_link_label: Some("Ver demo".into()),
+            media: Some(vec![
+                crate::modules::showcase::application::dto::MediaAssetInDTO {
+                    kind: "Photo".into(),
+                    url: "/media/cover.webp".into(),
+                    thumbnail_url: None,
+                    alt_text: "Capa".into(),
+                    caption: Some("Legenda".into()),
+                },
+            ]),
+            ..Default::default()
+        };
+        let output = use_case(repo.clone(), projects)
+            .execute(IdeaNumber::try_new(1).unwrap(), input)
+            .await
+            .unwrap();
+        assert_eq!(output.details_md, "# Detalhes");
+        assert_eq!(
+            output.repo_link.as_deref(),
+            Some("https://github.com/acme/repo")
+        );
+        assert_eq!(output.demo_link_label.as_deref(), Some("Ver demo"));
+        assert_eq!(output.media.len(), 1);
+        assert_eq!(output.cover_media_url.as_deref(), Some("/media/cover.webp"));
+        assert_eq!(output.media_count, 1);
+
+        let persisted = repo
+            .find_by_idea_number(IdeaNumber::try_new(1).unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(persisted.media_count(), 1);
+    }
+
+    #[tokio::test]
+    async fn omitted_rich_fields_preserve_current_values() {
+        let (repo, projects) = setup();
+        let input = ShowcaseEntryInDTO {
+            details_md: Some("Detalhes".into()),
+            repo_link: Some("https://github.com/acme/repo".into()),
+            demo_link_label: Some("Demo".into()),
+            media: Some(vec![photo_in("Photo", "/media/a.webp", "A")]),
+            ..Default::default()
+        };
+        use_case(repo.clone(), projects.clone())
+            .execute(IdeaNumber::try_new(1).unwrap(), input)
+            .await
+            .unwrap();
+
+        let output = use_case(repo, projects)
+            .execute(
+                IdeaNumber::try_new(1).unwrap(),
+                ShowcaseEntryInDTO {
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(output.details_md, "Detalhes");
+        assert_eq!(
+            output.repo_link.as_deref(),
+            Some("https://github.com/acme/repo")
+        );
+        assert_eq!(output.demo_link_label.as_deref(), Some("Demo"));
+        assert_eq!(output.media.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn empty_rich_fields_and_media_clear_values() {
+        let (repo, projects) = setup();
+        let initial = ShowcaseEntryInDTO {
+            details_md: Some("Detalhes".into()),
+            repo_link: Some("https://github.com/acme/repo".into()),
+            demo_link_label: Some("Demo".into()),
+            media: Some(vec![photo_in("Photo", "/media/a.webp", "A")]),
+            ..Default::default()
+        };
+        use_case(repo.clone(), projects.clone())
+            .execute(IdeaNumber::try_new(1).unwrap(), initial)
+            .await
+            .unwrap();
+
+        let cleared = use_case(repo, projects)
+            .execute(
+                IdeaNumber::try_new(1).unwrap(),
+                ShowcaseEntryInDTO {
+                    details_md: Some("   ".into()),
+                    repo_link: Some("".into()),
+                    demo_link_label: Some("   ".into()),
+                    media: Some(Vec::new()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(cleared.details_md, "");
+        assert!(cleared.repo_link.is_none());
+        assert!(cleared.demo_link_label.is_none());
+        assert!(cleared.media.is_empty());
+        assert_eq!(cleared.media_count, 0);
+    }
+
+    #[tokio::test]
+    async fn accumulates_media_errors_and_does_not_persist_partial_changes() {
+        let (repo, projects) = setup();
+        let before = repo
+            .find_by_idea_number(IdeaNumber::try_new(1).unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let input = ShowcaseEntryInDTO {
+            media: Some(vec![
+                photo_in("Audio", "/ok.webp", "ok"),
+                photo_in("Video", "http://insecure", ""),
+            ]),
+            ..Default::default()
+        };
+        let errors = use_case(repo.clone(), projects)
+            .execute(IdeaNumber::try_new(1).unwrap(), input)
+            .await
+            .unwrap_err();
+        let messages = errors
+            .as_slice()
+            .iter()
+            .map(|error| error.message())
+            .collect::<Vec<_>>();
+        assert!(messages
+            .iter()
+            .any(|message| message.contains("media kind")));
+        assert!(messages.iter().any(|message| message.contains("media URL")));
+        assert!(messages.iter().any(|message| message.contains("alt text")));
+        assert!(messages.iter().any(|message| message.contains("poster")));
+        assert!(errors.as_slice().len() >= 4);
+
+        let after = repo
+            .find_by_idea_number(IdeaNumber::try_new(1).unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(before.media(), after.media());
+    }
+
+    #[tokio::test]
+    async fn applies_configured_media_limits_and_url_length() {
+        let repo = Arc::new(FakeShowcaseEntryRepository::with_entry(sample_entry(1)));
+        let projects = Arc::new(FakeProjectLookupPort::new());
+        let use_case = UpdateShowcaseEntryUseCase::with_settings(
+            entry_repository(repo),
+            project_lookup(projects),
+            crate::config::ShowcaseSettings {
+                media_max_items: 1,
+                media_max_url_len: 12,
+            },
+        );
+        let too_many = ShowcaseEntryInDTO {
+            media: Some(vec![
+                photo_in("Photo", "/a.webp", "A"),
+                photo_in("Photo", "/b.webp", "B"),
+            ]),
+            ..Default::default()
+        };
+        let errors = use_case
+            .execute(IdeaNumber::try_new(1).unwrap(), too_many)
+            .await
+            .unwrap_err();
+        assert!(errors
+            .as_slice()
+            .iter()
+            .any(|error| error.message().contains("at most 1 items")));
+
+        let too_long = ShowcaseEntryInDTO {
+            media: Some(vec![photo_in("Photo", "/123456789012.webp", "A")]),
+            ..Default::default()
+        };
+        let errors = use_case
+            .execute(IdeaNumber::try_new(1).unwrap(), too_long)
+            .await
+            .unwrap_err();
+        assert!(errors
+            .as_slice()
+            .iter()
+            .any(|error| error.message().contains("at most 12 characters")));
+
+        let video_ok = ShowcaseEntryInDTO {
+            media: Some(vec![
+                crate::modules::showcase::application::dto::MediaAssetInDTO {
+                    kind: "Video".into(),
+                    url: "/v.mp4".into(),
+                    thumbnail_url: Some("/p.webp".into()),
+                    alt_text: "Vídeo".into(),
+                    caption: Some("cap".into()),
+                },
+            ]),
+            ..Default::default()
+        };
+        let output = use_case
+            .execute(IdeaNumber::try_new(1).unwrap(), video_ok)
+            .await
+            .unwrap();
+        assert_eq!(output.media.len(), 1);
+        assert_eq!(output.media[0].kind, "Video");
+        assert_eq!(output.cover_media_url.as_deref(), Some("/p.webp"));
     }
 }

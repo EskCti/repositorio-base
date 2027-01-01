@@ -13,6 +13,7 @@ use crate::modules::flags::FlagsRuntime;
 use crate::modules::gateway::GatewayRuntime;
 use crate::modules::ml_pricing::PricingRuntime;
 use crate::modules::pdf::PdfRuntime;
+use crate::modules::showcase::ShowcaseRuntime;
 
 /// Container de dependências compartilhado da aplicação.
 ///
@@ -28,6 +29,7 @@ pub struct AppState {
     pub flags: FlagsRuntime,
     pub pdf: PdfRuntime,
     pub pricing: PricingRuntime,
+    pub showcase: ShowcaseRuntime,
 }
 
 /// Monta o roteador raiz da API.
@@ -82,6 +84,7 @@ mod tests {
             flags: FlagsRuntime::default(),
             pdf: PdfRuntime::default(),
             pricing: PricingRuntime::default(),
+            showcase: ShowcaseRuntime::default(),
         }
     }
 

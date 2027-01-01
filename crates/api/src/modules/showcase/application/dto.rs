@@ -5,7 +5,7 @@ use crate::modules::showcase::domain::ports::{
     Page, ShowcaseCard, ShowcaseDetail, ShowcaseEntryRepository,
 };
 use crate::modules::showcase::domain::{
-    DemoLink, ReadmeMarkdown, ReleaseTag, ShowcaseEntry, ShowcaseStatus, ShowcaseTrack,
+    DemoLink, MediaAsset, ReadmeMarkdown, ReleaseTag, ShowcaseEntry, ShowcaseStatus, ShowcaseTrack,
 };
 
 pub use crate::modules::showcase::domain::ports::ShowcaseReadRepository;
@@ -24,6 +24,55 @@ pub struct ShowcaseEntryInDTO {
     pub readme_md: Option<String>,
     #[serde(default)]
     pub project_ref: Option<String>,
+    #[serde(default)]
+    pub details_md: Option<String>,
+    #[serde(default)]
+    pub repo_link: Option<String>,
+    #[serde(default)]
+    pub demo_link_label: Option<String>,
+    #[serde(default)]
+    pub media: Option<Vec<MediaAssetInDTO>>,
+}
+
+/// Item de mídia recebido na edição de uma entrada.
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+pub struct MediaAssetInDTO {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
+    #[serde(default, alias = "alt")]
+    pub alt_text: String,
+    #[serde(default)]
+    pub caption: Option<String>,
+}
+
+/// Item de mídia exposto pela API.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct MediaAssetOutDTO {
+    pub id: String,
+    pub position: u16,
+    pub kind: String,
+    pub url: String,
+    pub thumbnail_url: Option<String>,
+    pub alt_text: String,
+    pub caption: Option<String>,
+}
+
+impl MediaAssetOutDTO {
+    pub fn from_asset(asset: &MediaAsset) -> Self {
+        Self {
+            id: asset.id().to_string(),
+            position: asset.position(),
+            kind: asset.kind().as_str().to_string(),
+            url: asset.url().as_str().to_string(),
+            thumbnail_url: asset.thumbnail_url().as_deref().map(str::to_string),
+            alt_text: asset.alt_text().as_str().to_string(),
+            caption: asset.caption().as_option().map(str::to_string),
+        }
+    }
 }
 
 /// Entrada do Showcase exposta pela API (detalhe/edição).
@@ -39,6 +88,12 @@ pub struct ShowcaseEntryOutDTO {
     pub demo_link: Option<String>,
     pub readme_md: String,
     pub project_ref: Option<String>,
+    pub details_md: String,
+    pub repo_link: Option<String>,
+    pub demo_link_label: Option<String>,
+    pub media: Vec<MediaAssetOutDTO>,
+    pub cover_media_url: Option<String>,
+    pub media_count: u32,
 }
 
 impl ShowcaseEntryOutDTO {
@@ -54,6 +109,19 @@ impl ShowcaseEntryOutDTO {
             demo_link: entry.demo_link().map(|link| link.as_str().to_string()),
             readme_md: entry.readme_md().as_str().to_string(),
             project_ref: entry.project_ref().project_id().map(|id| id.to_string()),
+            details_md: entry.details_md().as_str().to_string(),
+            repo_link: entry.repo_link().map(|link| link.as_str().to_string()),
+            demo_link_label: entry
+                .demo_link_label()
+                .map(|label| label.as_str().to_string()),
+            media: entry
+                .media()
+                .items()
+                .iter()
+                .map(MediaAssetOutDTO::from_asset)
+                .collect(),
+            cover_media_url: entry.cover_media_url().map(str::to_string),
+            media_count: entry.media_count(),
         }
     }
 
@@ -69,6 +137,16 @@ impl ShowcaseEntryOutDTO {
             demo_link: detail.demo_link.clone(),
             readme_md: detail.readme_md.clone(),
             project_ref: detail.project_ref.map(|id| id.to_string()),
+            details_md: detail.details_md.clone(),
+            repo_link: detail.repo_link.clone(),
+            demo_link_label: detail.demo_link_label.clone(),
+            media: detail
+                .media
+                .iter()
+                .map(MediaAssetOutDTO::from_asset)
+                .collect(),
+            cover_media_url: detail.cover_media_url().map(str::to_string),
+            media_count: detail.media_count(),
         }
     }
 }
@@ -85,6 +163,11 @@ pub struct ShowcaseCardDTO {
     pub track: String,
     pub demo_link: Option<String>,
     pub project_ref: Option<String>,
+    pub details_md: String,
+    pub repo_link: Option<String>,
+    pub demo_link_label: Option<String>,
+    pub cover_media_url: Option<String>,
+    pub media_count: u32,
 }
 
 impl ShowcaseCardDTO {
@@ -99,6 +182,11 @@ impl ShowcaseCardDTO {
             track: card.track.as_str().to_string(),
             demo_link: card.demo_link.clone(),
             project_ref: card.project_ref.map(|id| id.to_string()),
+            details_md: card.details_md.clone(),
+            repo_link: card.repo_link.clone(),
+            demo_link_label: card.demo_link_label.clone(),
+            cover_media_url: card.cover_media_url.clone(),
+            media_count: card.media_count,
         }
     }
 }
@@ -185,6 +273,12 @@ mod tests {
         assert!(out.demo_link.is_none());
         assert_eq!(out.readme_md, "");
         assert!(out.project_ref.is_none());
+        assert_eq!(out.details_md, "");
+        assert!(out.repo_link.is_none());
+        assert!(out.demo_link_label.is_none());
+        assert!(out.media.is_empty());
+        assert!(out.cover_media_url.is_none());
+        assert_eq!(out.media_count, 0);
     }
 
     #[test]
@@ -220,6 +314,10 @@ mod tests {
         assert!(empty.demo_link.is_none());
         assert!(empty.readme_md.is_none());
         assert!(empty.project_ref.is_none());
+        assert!(empty.details_md.is_none());
+        assert!(empty.repo_link.is_none());
+        assert!(empty.demo_link_label.is_none());
+        assert!(empty.media.is_none());
 
         let params: ListShowcaseParams = serde_json::from_str("{}").unwrap();
         assert!(params.track.is_none());
@@ -227,13 +325,20 @@ mod tests {
         assert_eq!(params.track.as_deref(), Some("Protheus"));
 
         let full: ShowcaseEntryInDTO = serde_json::from_str(
-            r##"{"status":"Done","demo_link":"https://x.dev","readme_md":"# Why","project_ref":"p"}"##,
+            r##"{"status":"Done","demo_link":"https://x.dev","readme_md":"# Why","project_ref":"p","details_md":"# D","repo_link":"https://github.com/a/b","demo_link_label":"Demo","media":[{"kind":"Photo","url":"/a.webp","alt":"Foto","caption":"cap"}]}"##,
         )
         .unwrap();
         assert_eq!(full.status.as_deref(), Some("Done"));
         assert_eq!(full.demo_link.as_deref(), Some("https://x.dev"));
         assert_eq!(full.readme_md.as_deref(), Some("# Why"));
         assert_eq!(full.project_ref.as_deref(), Some("p"));
+        assert_eq!(full.details_md.as_deref(), Some("# D"));
+        assert_eq!(full.repo_link.as_deref(), Some("https://github.com/a/b"));
+        assert_eq!(full.demo_link_label.as_deref(), Some("Demo"));
+        let media = full.media.unwrap();
+        assert_eq!(media[0].alt_text, "Foto");
+        assert_eq!(media[0].caption.as_deref(), Some("cap"));
+        assert_eq!(media[0].thumbnail_url, None);
     }
 
     #[test]
@@ -258,5 +363,71 @@ mod tests {
         .unwrap();
         let _ = ProjectId::new_v4();
         assert_eq!(entry.idea_number().as_u8(), 1);
+    }
+    #[test]
+    fn media_and_rich_fields_map_in_out_dtos() {
+        use crate::modules::showcase::domain::{
+            DemoLinkLabel, DetailedDescription, MediaAltText, MediaAsset, MediaCaption,
+            MediaGallery, MediaKind, MediaThumbnailUrl, MediaUrl, RepositoryLink,
+        };
+
+        let mut entry = sample_entry(2);
+        entry
+            .change_details(DetailedDescription::try_new("# Detalhes").unwrap())
+            .unwrap();
+        entry
+            .change_repo_link(Some(
+                RepositoryLink::try_new("https://github.com/acme/repo").unwrap(),
+            ))
+            .unwrap();
+        entry
+            .change_demo_link_label(Some(DemoLinkLabel::try_new("Ver demo").unwrap()))
+            .unwrap();
+        let asset = MediaAsset::try_new(
+            0,
+            MediaKind::Photo,
+            MediaUrl::try_new("/media/a.webp").unwrap(),
+            MediaThumbnailUrl::none(),
+            MediaAltText::try_new("Foto").unwrap(),
+            MediaCaption::try_new(Some("Legenda")).unwrap(),
+        )
+        .unwrap();
+        entry
+            .replace_media(MediaGallery::try_new(vec![asset], 8).unwrap())
+            .unwrap();
+
+        let out = ShowcaseEntryOutDTO::from_entry(&entry);
+        assert_eq!(out.details_md, "# Detalhes");
+        assert_eq!(
+            out.repo_link.as_deref(),
+            Some("https://github.com/acme/repo")
+        );
+        assert_eq!(out.demo_link_label.as_deref(), Some("Ver demo"));
+        assert_eq!(out.media.len(), 1);
+        assert_eq!(out.media[0].kind, "Photo");
+        assert_eq!(out.media[0].url, "/media/a.webp");
+        assert_eq!(out.media[0].alt_text, "Foto");
+        assert_eq!(out.media[0].caption.as_deref(), Some("Legenda"));
+        assert_eq!(out.cover_media_url.as_deref(), Some("/media/a.webp"));
+        assert_eq!(out.media_count, 1);
+    }
+
+    #[test]
+    fn card_dto_maps_cover_and_count() {
+        let mut card = sample_card(6);
+        card.details_md = "detalhes".into();
+        card.repo_link = Some("https://github.com/acme/repo".into());
+        card.demo_link_label = Some("Demo".into());
+        card.cover_media_url = Some("/media/cover.webp".into());
+        card.media_count = 3;
+        let dto = ShowcaseCardDTO::from_card(&card);
+        assert_eq!(dto.details_md, "detalhes");
+        assert_eq!(
+            dto.repo_link.as_deref(),
+            Some("https://github.com/acme/repo")
+        );
+        assert_eq!(dto.demo_link_label.as_deref(), Some("Demo"));
+        assert_eq!(dto.cover_media_url.as_deref(), Some("/media/cover.webp"));
+        assert_eq!(dto.media_count, 3);
     }
 }
