@@ -10,7 +10,7 @@ use shared_kernel::{DomainError, DomainErrors, DomainResult};
 
 use crate::features::showcase::application::ports::IShowcaseApi;
 use crate::features::showcase::domain::{
-    ShowcaseDetail, ShowcaseFilter, ShowcaseForm, ShowcasePage,
+    MediaAsset, ShowcaseDetail, ShowcaseFilter, ShowcaseForm, ShowcasePage,
 };
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -146,19 +146,61 @@ pub async fn get_showcase_entry_server(
     Ok(server::decode(response).await)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn update_payload(
+    status: &str,
+    demo_link: &str,
+    readme_md: &str,
+    details_md: &str,
+    repo_link: &str,
+    demo_link_label: &str,
+    media: &[MediaAsset],
+) -> serde_json::Value {
+    let media: Vec<serde_json::Value> = media
+        .iter()
+        .map(|asset| {
+            serde_json::json!({
+                "kind": asset.kind.as_str(),
+                "url": asset.url,
+                "thumbnail_url": asset.thumbnail_url,
+                "alt_text": asset.alt_text,
+                "caption": asset.caption,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "status": status,
+        "demo_link": demo_link,
+        "readme_md": readme_md,
+        "details_md": details_md,
+        "repo_link": repo_link,
+        "demo_link_label": demo_link_label,
+        "media": media,
+    })
+}
+
 #[server]
+#[allow(clippy::too_many_arguments)]
 pub async fn update_showcase_entry_server(
     token: String,
     idea: u32,
     status: String,
     demo_link: String,
     readme_md: String,
+    details_md: String,
+    repo_link: String,
+    demo_link_label: String,
+    media: Vec<MediaAsset>,
 ) -> Result<ApiResponse<ShowcaseDetail>, ServerFnError> {
-    let body = serde_json::json!({
-        "status": status,
-        "demo_link": demo_link,
-        "readme_md": readme_md,
-    });
+    let body = update_payload(
+        &status,
+        &demo_link,
+        &readme_md,
+        &details_md,
+        &repo_link,
+        &demo_link_label,
+        &media,
+    );
     let response = server::client()
         .put(server::url(&format!("/api/showcase/{idea}")))
         .bearer_auth(token)
@@ -211,6 +253,10 @@ impl IShowcaseApi for HttpShowcaseApi {
             form.status,
             form.demo_link,
             form.readme_md,
+            form.details_md,
+            form.repo_link,
+            form.demo_link_label,
+            form.media,
         )
         .await
         .map_err(transport_error)
@@ -248,5 +294,40 @@ mod tests {
     fn empty_errors_fall_back_to_status() {
         let errors = api_error(500, Vec::new());
         assert_eq!(errors.as_slice()[0].message(), "HTTP 500");
+    }
+
+    #[test]
+    fn update_payload_serializes_rich_fields_and_media() {
+        let media = vec![
+            MediaAsset::photo("/p.webp", "Foto"),
+            MediaAsset::video(
+                "https://cdn.example.com/v.mp4",
+                "https://cdn.example.com/poster.webp",
+                "Vídeo",
+            ),
+        ];
+        let payload = update_payload(
+            "Done",
+            "https://demo.example.com",
+            "# Why",
+            "Detalhes",
+            "https://github.com/acme/x",
+            "Abrir demo",
+            &media,
+        );
+        assert_eq!(payload["status"], "Done");
+        assert_eq!(payload["details_md"], "Detalhes");
+        assert_eq!(payload["repo_link"], "https://github.com/acme/x");
+        assert_eq!(payload["demo_link_label"], "Abrir demo");
+        assert_eq!(payload["media"].as_array().expect("media").len(), 2);
+        assert_eq!(payload["media"][0]["kind"], "Photo");
+        assert_eq!(payload["media"][0]["url"], "/p.webp");
+        assert_eq!(payload["media"][1]["kind"], "Video");
+        assert_eq!(
+            payload["media"][1]["thumbnail_url"],
+            "https://cdn.example.com/poster.webp"
+        );
+        assert!(payload["media"][1].get("id").is_none());
+        assert!(payload["media"][1].get("position").is_none());
     }
 }

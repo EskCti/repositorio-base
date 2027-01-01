@@ -76,6 +76,14 @@ mod tests {
             demo_link: Some("https://demo.example.com".into()),
             readme_md: "# Why".into(),
             project_ref: None,
+            details_md: "Detalhes".into(),
+            repo_link: Some("https://github.com/acme/x".into()),
+            demo_link_label: Some("Ver demo".into()),
+            media: vec![crate::features::showcase::domain::MediaAsset::photo(
+                "/p.webp", "Foto",
+            )],
+            cover_media_url: Some("/p.webp".into()),
+            media_count: 1,
         }
     }
 
@@ -112,6 +120,11 @@ mod tests {
                         track: "Portfolio".into(),
                         demo_link: None,
                         project_ref: None,
+                        details_md: String::new(),
+                        repo_link: None,
+                        demo_link_label: None,
+                        cover_media_url: None,
+                        media_count: 0,
                     }],
                     page: filter.page,
                     per_page: filter.per_page,
@@ -141,6 +154,11 @@ mod tests {
                 detail.status = form.status;
                 detail.demo_link = Some(form.demo_link);
                 detail.readme_md = form.readme_md;
+                detail.details_md = form.details_md;
+                detail.repo_link = Some(form.repo_link);
+                detail.demo_link_label = Some(form.demo_link_label);
+                detail.media = form.media;
+                detail.media_count = detail.media.len() as u32;
                 Ok(detail)
             } else {
                 Err(two_errors())
@@ -209,6 +227,12 @@ mod tests {
                     status: "Done".into(),
                     demo_link: "https://demo.example.com".into(),
                     readme_md: "# Why".into(),
+                    details_md: "Detalhes".into(),
+                    repo_link: "https://github.com/acme/x".into(),
+                    demo_link_label: "Ver demo".into(),
+                    media: vec![crate::features::showcase::domain::MediaAsset::photo(
+                        "/p.webp", "Foto",
+                    )],
                 },
             )
             .await
@@ -218,6 +242,13 @@ mod tests {
             detail.demo_link.as_deref(),
             Some("https://demo.example.com")
         );
+        assert_eq!(detail.details_md, "Detalhes");
+        assert_eq!(
+            detail.repo_link.as_deref(),
+            Some("https://github.com/acme/x")
+        );
+        assert_eq!(detail.demo_link_label.as_deref(), Some("Ver demo"));
+        assert_eq!(detail.media_count, 1);
 
         let errors = UpdateShowcaseEntryUseCase::new(api(false))
             .execute("jwt", 1, ShowcaseForm::default())

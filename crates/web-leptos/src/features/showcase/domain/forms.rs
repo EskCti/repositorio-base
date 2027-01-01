@@ -3,7 +3,7 @@
 //! Contêineres de valores digitados; nenhuma validação de negócio aqui — o
 //! backend responde `{ "errors": [...] }` (RN-008).
 
-use crate::features::showcase::domain::ShowcaseDetail;
+use crate::features::showcase::domain::{MediaAsset, ShowcaseDetail};
 
 /// Filtros/paginação da galeria pública.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +33,10 @@ pub struct ShowcaseForm {
     pub status: String,
     pub demo_link: String,
     pub readme_md: String,
+    pub details_md: String,
+    pub repo_link: String,
+    pub demo_link_label: String,
+    pub media: Vec<MediaAsset>,
 }
 
 impl ShowcaseForm {
@@ -41,6 +45,10 @@ impl ShowcaseForm {
             status: detail.status_enum().as_str().to_string(),
             demo_link: detail.demo_link.clone().unwrap_or_default(),
             readme_md: detail.readme_md.clone(),
+            details_md: detail.details_md.clone(),
+            repo_link: detail.repo_link.clone().unwrap_or_default(),
+            demo_link_label: detail.demo_link_label.clone().unwrap_or_default(),
+            media: detail.media.clone(),
         }
     }
 }
@@ -68,10 +76,20 @@ mod tests {
             demo_link: Some("https://x.dev".into()),
             readme_md: "# Why".into(),
             project_ref: None,
+            details_md: "Detalhes".into(),
+            repo_link: Some("https://github.com/acme/x".into()),
+            demo_link_label: Some("Ver demo".into()),
+            media: vec![MediaAsset::photo("/p.webp", "Foto")],
+            cover_media_url: Some("/p.webp".into()),
+            media_count: 1,
         };
         let form = ShowcaseForm::from_detail(&detail);
         assert_eq!(form.status, "Done");
         assert_eq!(form.demo_link, "https://x.dev");
         assert_eq!(form.readme_md, "# Why");
+        assert_eq!(form.details_md, "Detalhes");
+        assert_eq!(form.repo_link, "https://github.com/acme/x");
+        assert_eq!(form.demo_link_label, "Ver demo");
+        assert_eq!(form.media.len(), 1);
     }
 }
