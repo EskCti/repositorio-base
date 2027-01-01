@@ -43,6 +43,16 @@ Bootstrap + **shell admin** (sidebar colapsável, topbar, rodapé) com Tailwind 
   relatório de erros) e `/pricing/divergences` (filtros por severidade/tipo), protegidos por
   `RequireAuth`, em `features/ml_pricing` (`domain/application/infrastructure/presentation`);
   helper de R$/percentual sem `f64`; item "Precificador" no menu.
+- **EP-108 Showcase imersivo (complemento R1)**: `features/showcase/presentation/components.rs`
+  com `ShowcaseCard` (tilt/spotlight, capa lazy, badges e fallback), `ShowcaseMediaModal` +
+  `MediaCarousel` (fotos/vídeos mudos/loop, arraste/inércia, setas/thumbnails/dots, foco
+  preso/restaurado, `Esc`, vídeo pausado ao fechar), `LinkPreviewPopover` (hover/focus com
+  intenção 150ms, safe bridge, fechamento 200ms/`Esc`, toque, site/GitHub, vídeo mudo/loop) e
+  `MediaEditor`; galeria `/showcase` com `?quadro={idea}` sincronizado via router, filtros em
+  pills, skeletons e loading/erro; detalhe `/showcase/:idea` com mídias/descrição/links; edição
+  protegida `/showcase/:idea/edit` com previsualização e erros completos; `domain/state.rs` com
+  máquinas puras `CarouselState`/`HoverPreviewState`/`MediaEditorState`; CSS aurora/glassmorphism
+  em `style/main.css` com `prefers-reduced-motion`.
 - `/examples` (placeholder).
 - Config: `API_BASE_URL` (default `http://localhost:4000`) em `shared/config.rs`.
 
